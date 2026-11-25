@@ -1,4 +1,4 @@
-import { apiClient } from "./api-client";
+import { ApiRequestError, apiClient, authApi } from "./api-client";
 
 export interface UserPreferences {
   currency: string;
@@ -11,7 +11,7 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
-  emailVerifiedAt: boolean | string | null;
+  emailVerifiedAt: boolean;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -42,6 +42,43 @@ interface UserSessionsResponse {
   sessions: UserSession[];
 }
 
+function isIncorrectCurrentPassword(error: ApiRequestError): boolean {
+  return error.message.toLowerCase().includes("current password is incorrect");
+}
+
+async function changePasswordWithSessionRecovery(
+  input: ChangePasswordInput,
+): Promise<{ message: string }> {
+  const request = () =>
+    apiClient.patch<{ message: string }>("users/me/password", input, {
+      skipRefresh: true,
+    });
+
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof ApiRequestError) || error.status !== 401) {
+      throw error;
+    }
+
+    // An incorrect current password is a business validation failure,
+    // not an expired access-token condition.
+    if (isIncorrectCurrentPassword(error)) {
+      throw error;
+    }
+
+    // Recover only when the access token is likely expired.
+    // The retry is performed exactly once without automatic refresh.
+    const refreshed = await authApi.refresh();
+
+    if (!refreshed) {
+      throw error;
+    }
+
+    return request();
+  }
+}
+
 export const usersApi = {
   getProfile(): Promise<UserProfile> {
     return apiClient.get<UserProfile>("users/me");
@@ -63,14 +100,24 @@ export const usersApi = {
   },
 
   changePassword(input: ChangePasswordInput): Promise<{ message: string }> {
-    return apiClient.patch<{ message: string }>("users/me/password", input);
+    return changePasswordWithSessionRecovery(input);
   },
 
   async getSessions(): Promise<UserSession[]> {
     const response =
       await apiClient.get<UserSessionsResponse>("users/me/sessions");
 
-    return response.sessions ?? [];
+    const now = Date.now();
+
+    return (response.sessions ?? []).filter((session) => {
+      if (session.revokedAt) {
+        return false;
+      }
+
+      const expirationTime = new Date(session.expiresAt).getTime();
+
+      return Number.isFinite(expirationTime) && expirationTime > now;
+    });
   },
 
   revokeSession(sessionId: string): Promise<{ message: string }> {
