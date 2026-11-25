@@ -320,6 +320,10 @@ export const authApi = {
   },
 
   async logout(): Promise<{ message: string }> {
+    // Refresh first to ensure the access token and refresh token
+    // belong to the same current session state.
+    await refreshSession();
+
     const refreshToken = getStoredRefreshToken();
 
     if (!refreshToken) {
@@ -331,6 +335,8 @@ export const authApi = {
       return await apiRequest<{ message: string }>("auth/logout", {
         method: "POST",
         body: { refreshToken },
+        // Do not rotate the token after capturing the logout body.
+        skipRefresh: true,
       });
     } finally {
       clearAuthTokens();
