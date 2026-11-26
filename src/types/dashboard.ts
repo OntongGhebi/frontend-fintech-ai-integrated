@@ -2,6 +2,11 @@
 export type TransactionAnalyticsType = "INCOME" | "EXPENSE";
 export type CashFlowPeriod = "DAY" | "WEEK" | "MONTH" | "YEAR";
 export type BudgetStatus = "ON_TRACK" | "NEAR_LIMIT" | "OVER_BUDGET";
+export type BudgetScopeType =
+  | "ALL_EXPENSES"
+  | "CATEGORY"
+  | "CATEGORY_GROUP"
+  | "CUSTOM";
 export type RecurringPerformanceStatus =
   | "ON_TRACK"
   | "NEAR_COMPLETE"
@@ -65,8 +70,9 @@ export interface DashboardAccountAnalyticsResponse {
 export interface DashboardBudgetPerformanceItem {
   budgetId: string;
   budgetName: string;
-  categoryId: string;
+  categoryId: string | null;
   categoryName: string;
+  scopeType: BudgetScopeType;
   budgetAmount: string;
   actualAmount: string;
   remainingAmount: string;

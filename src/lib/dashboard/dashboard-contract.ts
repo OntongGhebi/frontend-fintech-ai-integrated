@@ -1,4 +1,5 @@
 import type {
+  BudgetScopeType,
   DashboardBudgetPerformanceResponse,
   DashboardCategoryAnalyticsResponse,
   DashboardCashFlowResponse,
@@ -13,6 +14,10 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+function isNullableString(value: unknown): value is string | null {
+  return value === null || isString(value);
+}
+
 function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -25,11 +30,61 @@ function isMoney(value: unknown): value is string {
   );
 }
 
+function isBudgetScopeType(value: unknown): value is BudgetScopeType {
+  return (
+    value === "ALL_EXPENSES" ||
+    value === "CATEGORY" ||
+    value === "CATEGORY_GROUP" ||
+    value === "CUSTOM"
+  );
+}
+
+function isBudgetStatus(value: unknown): boolean {
+  return (
+    value === "ON_TRACK" || value === "NEAR_LIMIT" || value === "OVER_BUDGET"
+  );
+}
+
+function isBudgetPerformanceItem(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    isRecord(value) &&
+    isString(value.budgetId) &&
+    isString(value.budgetName) &&
+    isNullableString(value.categoryId) &&
+    isString(value.categoryName) &&
+    isBudgetScopeType(value.scopeType) &&
+    isMoney(value.budgetAmount) &&
+    isMoney(value.actualAmount) &&
+    isMoney(value.remainingAmount) &&
+    isMoney(value.usagePercentage) &&
+    isNumber(value.transactionCount) &&
+    isBudgetStatus(value.status)
+  );
+}
+
+function isBudgetPerformance(
+  value: unknown,
+): value is DashboardBudgetPerformanceResponse {
+  return (
+    isRecord(value) &&
+    isString(value.currency) &&
+    Array.isArray(value.budgets) &&
+    value.budgets.every(isBudgetPerformanceItem) &&
+    isMoney(value.totalBudgetAmount) &&
+    isMoney(value.totalActualAmount) &&
+    isMoney(value.totalRemainingAmount)
+  );
+}
+
 function isCashFlow(value: unknown): value is DashboardCashFlowResponse {
   if (!isRecord(value)) return false;
+
   const validPeriod = ["DAY", "WEEK", "MONTH", "YEAR"].includes(
     String(value.period),
   );
+
   return (
     isString(value.currency) &&
     isString(value.startDate) &&
@@ -55,8 +110,10 @@ function isCashFlow(value: unknown): value is DashboardCashFlowResponse {
 export function parseDashboardOverview(
   value: unknown,
 ): DashboardOverviewResponse {
-  if (!isRecord(value))
+  if (!isRecord(value)) {
     throw new Error("Respons dashboard bukan object yang valid.");
+  }
+
   const summary = value.summary;
   const income = value.income;
   const expense = value.expense;
@@ -116,26 +173,7 @@ export function parseDashboardOverview(
     ) ||
     !isMoney(accounts.totalAmount) ||
     !isNumber(accounts.transactionCount) ||
-    !isRecord(budgets) ||
-    !isString(budgets.currency) ||
-    !Array.isArray(budgets.budgets) ||
-    !budgets.budgets.every(
-      (item) =>
-        isRecord(item) &&
-        isString(item.budgetId) &&
-        isString(item.budgetName) &&
-        isString(item.categoryId) &&
-        isString(item.categoryName) &&
-        isMoney(item.budgetAmount) &&
-        isMoney(item.actualAmount) &&
-        isMoney(item.remainingAmount) &&
-        isMoney(item.usagePercentage) &&
-        isNumber(item.transactionCount) &&
-        ["ON_TRACK", "NEAR_LIMIT", "OVER_BUDGET"].includes(String(item.status)),
-    ) ||
-    !isMoney(budgets.totalBudgetAmount) ||
-    !isMoney(budgets.totalActualAmount) ||
-    !isMoney(budgets.totalRemainingAmount) ||
+    !isBudgetPerformance(budgets) ||
     !isRecord(recurring) ||
     !isString(recurring.currency) ||
     !Array.isArray(recurring.recurringTransactions) ||
@@ -219,44 +257,26 @@ export function parseCategoryAnalytics(
       "Struktur respons /dashboard/categories tidak sesuai DTO backend.",
     );
   }
+
   return value as unknown as DashboardCategoryAnalyticsResponse;
 }
 
 export function parseBudgetPerformance(
   value: unknown,
 ): DashboardBudgetPerformanceResponse {
-  if (
-    !isRecord(value) ||
-    !isString(value.currency) ||
-    !Array.isArray(value.budgets) ||
-    !value.budgets.every(
-      (item) =>
-        isRecord(item) &&
-        isString(item.budgetId) &&
-        isString(item.budgetName) &&
-        isString(item.categoryId) &&
-        isString(item.categoryName) &&
-        isMoney(item.budgetAmount) &&
-        isMoney(item.actualAmount) &&
-        isMoney(item.remainingAmount) &&
-        isMoney(item.usagePercentage) &&
-        isNumber(item.transactionCount) &&
-        ["ON_TRACK", "NEAR_LIMIT", "OVER_BUDGET"].includes(String(item.status)),
-    ) ||
-    !isMoney(value.totalBudgetAmount) ||
-    !isMoney(value.totalActualAmount) ||
-    !isMoney(value.totalRemainingAmount)
-  ) {
+  if (!isBudgetPerformance(value)) {
     throw new Error(
       "Struktur respons performa anggaran tidak sesuai DTO backend.",
     );
   }
-  return value as unknown as DashboardBudgetPerformanceResponse;
+
+  return value;
 }
 
 export function parseCashFlow(value: unknown): DashboardCashFlowResponse {
   if (!isCashFlow(value)) {
     throw new Error("Struktur respons cash flow tidak sesuai DTO backend.");
   }
+
   return value;
 }
