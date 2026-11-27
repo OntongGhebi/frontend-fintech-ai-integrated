@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Tag } from "lucide-react";
+import { animate } from "animejs";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 
 import { ApiRequestError, apiClient } from "../lib/api-client";
 import {
@@ -15,7 +18,8 @@ import type {
 } from "../types/dashboard";
 import { RecurringPerformanceSection } from "./dashboard/RecurringPerformanceSection";
 import { CATEGORY_ICON_MAP } from "../components/categories/CategoryIconPicker";
-import "./DashboardPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 type DashboardOverview = DashboardOverviewResponse;
 type CategoryAnalytics = DashboardCategoryAnalyticsResponse;
@@ -91,6 +95,49 @@ function formatCurrency(value: string | number, currency = "IDR"): string {
   }).format(amount);
 }
 
+interface AnimatedCurrencyValueProps {
+  amount: string | number;
+  currency: string;
+  className: string;
+  ariaBusy?: boolean;
+}
+
+function AnimatedCurrencyValue({
+  amount,
+  currency,
+  className,
+  ariaBusy,
+}: AnimatedCurrencyValueProps) {
+  const prefersReducedMotion =
+    typeof window === "undefined" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [animatedAmount, setAnimatedAmount] = useState(0);
+
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+
+    const counter = { value: 0 };
+    const animation = animate(counter, {
+      value: toAmount(amount),
+      duration: 900,
+      ease: "out(3)",
+      onUpdate: () => setAnimatedAmount(counter.value),
+    });
+
+    return () => animation.cancel();
+  }, [amount, currency, prefersReducedMotion]);
+
+  return (
+    <strong
+      className={className}
+      aria-busy={ariaBusy}
+      aria-label={formatCurrency(amount, currency)}
+    >
+      {formatCurrency(prefersReducedMotion ? amount : animatedAmount, currency)}
+    </strong>
+  );
+}
+
 function formatCompactCurrency(
   value: string | number,
   currency = "IDR",
@@ -129,11 +176,6 @@ function formatPercent(value: number): string {
   return `${value.toLocaleString("id-ID", {
     maximumFractionDigits: 1,
   })}%`;
-}
-
-function formatDayLabel(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  return match ? String(Number(match[3])) : value;
 }
 
 function formatWeekLabel(
@@ -251,6 +293,7 @@ function getPreviousPeriodRange(
 }
 
 export function DashboardPage() {
+  const pageRef = useRef<HTMLElement | null>(null);
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [previousOverview, setPreviousOverview] =
     useState<DashboardOverview | null>(null);
@@ -275,9 +318,6 @@ export function DashboardPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedPeriod, setSelectedPeriod] = useState<"6" | "12">("12");
-  const [moneyFlowGranularity, setMoneyFlowGranularity] = useState<
-    "DAY" | "WEEK"
-  >("WEEK");
   const [granularCashFlow, setGranularCashFlow] =
     useState<DashboardCashFlowResponse | null>(null);
   const [granularCashFlowLoading, setGranularCashFlowLoading] = useState(false);
@@ -396,7 +436,7 @@ export function DashboardPage() {
       const params = new URLSearchParams({
         startDate: dateRange.startDate,
         endDate: dateRange.endDate,
-        period: moneyFlowGranularity,
+        period: "WEEK",
       });
 
       try {
@@ -419,13 +459,7 @@ export function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [
-    periodMode,
-    activeRange.startDate,
-    activeRange.endDate,
-    moneyFlowGranularity,
-    reloadKey,
-  ]);
+  }, [periodMode, activeRange.startDate, activeRange.endDate, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -708,12 +742,7 @@ export function DashboardPage() {
   }, [months, overview, periodMode, selectedMonth, selectedYear, reloadKey]);
 
   const isMonthlyRange = periodMode === "month";
-  const moneyFlowBarMode =
-    isMonthlyRange && moneyFlowGranularity === "DAY"
-      ? "daily"
-      : isMonthlyRange
-        ? "weekly"
-        : "custom-monthly";
+  const moneyFlowBarMode = isMonthlyRange ? "weekly" : "custom-monthly";
   const activeMonthlySpace = Math.max(
     0,
     toAmount(overview?.budgetPerformance?.totalBudgetAmount),
@@ -723,19 +752,8 @@ export function DashboardPage() {
     isMonthlyRange && granularCashFlow
       ? granularCashFlow.cashFlows.map((item) => ({
           key: item.period,
-          label:
-            moneyFlowGranularity === "DAY"
-              ? formatDayLabel(item.period)
-              : formatWeekLabel(item.period, activeRange),
-          title:
-            moneyFlowGranularity === "DAY"
-              ? new Intl.DateTimeFormat("id-ID", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                }).format(new Date(`${item.period}T00:00:00.000Z`))
-              : `Minggu ${formatWeekLabel(item.period, activeRange)} ${formatMonth(`${selectedYear}-${String(Number(selectedMonth) + 1).padStart(2, "0")}`)}`,
+          label: formatWeekLabel(item.period, activeRange),
+          title: `Minggu ${formatWeekLabel(item.period, activeRange)} ${formatMonth(`${selectedYear}-${String(Number(selectedMonth) + 1).padStart(2, "0")}`)}`,
           income: toAmount(item.income),
           expense: toAmount(item.expense),
           // Monthly allocation is shown as one reference line, never split into daily/weekly values.
@@ -769,18 +787,95 @@ export function DashboardPage() {
     ) ||
     (isMonthlyRange && activeMonthlySpace > 0);
 
+  useGSAP(
+    () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        "[data-dashboard-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef },
+  );
+
+  useGSAP(
+    () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        ".dashboard-inline-period > *",
+        { autoAlpha: 0, y: -4 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.2,
+          stagger: 0.025,
+          ease: "power1.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [periodMode], revertOnUpdate: true },
+  );
+
+  useGSAP(
+    () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        ".dashboard-chart-bar",
+        { scaleY: 0, transformOrigin: "bottom" },
+        {
+          scaleY: 1,
+          duration: 0.5,
+          stagger: 0.025,
+          ease: "power2.out",
+          clearProps: "transform",
+        },
+      );
+    },
+    {
+      scope: pageRef,
+      dependencies: [moneyFlowMaximum, moneyFlowItems.length],
+      revertOnUpdate: true,
+    },
+  );
+
   return (
-    <main className="dashboard-page">
+    <main
+      className="dashboard-page flex w-full min-w-0 flex-col gap-[9px] text-[13px] leading-[1.5] text-[#202823] [&_svg]:shrink-0 [&_h1]:[overflow-wrap:anywhere] [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere] [&_h4]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]"
+      ref={pageRef}
+    >
       {errorMessage && (
-        <div className="dashboard-error" role="alert">
-          <div className="dashboard-error-symbol" aria-hidden="true">
+        <div
+          className="dashboard-error flex min-w-0 items-start gap-3 rounded-xl border border-[#efd8d3] bg-[#fff8f6] px-4 py-[14px]"
+          role="alert"
+        >
+          <div
+            className="dashboard-error-symbol grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#fbe8e5] text-sm font-extrabold text-[#ba5149]"
+            aria-hidden="true"
+          >
             !
           </div>
-          <div className="dashboard-error-copy">
-            <strong>Data dashboard belum tersedia</strong>
-            <p>{errorMessage}</p>
+          <div className="dashboard-error-copy min-w-0 flex-1">
+            <strong className="block text-xs font-bold text-[#783e37]">
+              Data dashboard belum tersedia
+            </strong>
+            <p className="mt-1 text-xs leading-[1.6] text-[#806b68]">
+              {errorMessage}
+            </p>
           </div>
           <button
+            className="shrink-0 cursor-pointer border-0 bg-transparent py-1 text-xs font-bold text-[#a33f38] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#347b67] disabled:cursor-wait disabled:opacity-[0.62]"
             type="button"
             onClick={() => setReloadKey((current) => current + 1)}
             disabled={isLoading}
@@ -791,19 +886,23 @@ export function DashboardPage() {
       )}
 
       <section
-        className="dashboard-summary-layout dashboard-reference-summary"
+        className="dashboard-summary-layout dashboard-reference-summary grid grid-cols-3 items-stretch gap-[9px] max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1"
         aria-label="Ringkasan keuangan"
       >
-        <article className="dashboard-balance-card dashboard-reference-card">
-          <div className="dashboard-reference-card-top">
+        <article
+          className="dashboard-balance-card dashboard-reference-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none min-[821px]:max-[1050px]:col-span-full max-[560px]:min-h-[205px]"
+          data-dashboard-entrance
+        >
+          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#252b27] max-[420px]:items-start max-[420px]:flex-col">
             <span>My Balance</span>
             <div
-              className="dashboard-inline-period"
+              className="dashboard-inline-period inline-flex min-w-0 items-center justify-end gap-1 max-[1100px]:flex-wrap max-[640px]:justify-end max-[420px]:w-full max-[420px]:justify-start"
               aria-label="Periode dashboard"
             >
-              <label className="dashboard-inline-period-mode">
+              <label className="dashboard-inline-period-mode inline-flex min-w-0">
                 <span className="sr-only">Jenis periode</span>
                 <select
+                  className="h-[25px] w-auto min-w-0 max-w-[82px] rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
                   aria-label="Jenis periode analitik"
                   value={periodMode}
                   onChange={(event) => {
@@ -817,9 +916,10 @@ export function DashboardPage() {
               </label>
               {periodMode === "month" ? (
                 <>
-                  <label>
+                  <label className="inline-flex min-w-0">
                     <span className="sr-only">Pilih bulan</span>
                     <select
+                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
                       aria-label="Pilih bulan"
                       value={selectedMonth}
                       onChange={(event) => setSelectedMonth(event.target.value)}
@@ -833,9 +933,10 @@ export function DashboardPage() {
                       ))}
                     </select>
                   </label>
-                  <label>
+                  <label className="inline-flex min-w-0">
                     <span className="sr-only">Pilih tahun</span>
                     <select
+                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
                       aria-label="Pilih tahun"
                       value={selectedYear}
                       onChange={(event) => setSelectedYear(event.target.value)}
@@ -853,9 +954,10 @@ export function DashboardPage() {
                 </>
               ) : (
                 <>
-                  <label>
+                  <label className="inline-flex min-w-0">
                     <span className="sr-only">Tanggal mulai</span>
                     <input
+                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
                       aria-label="Tanggal mulai"
                       type="date"
                       value={customStartDate}
@@ -866,14 +968,15 @@ export function DashboardPage() {
                     />
                   </label>
                   <span
-                    className="dashboard-inline-period-separator"
+                    className="dashboard-inline-period-separator text-[10px] text-[#9aa19c]"
                     aria-hidden="true"
                   >
                     –
                   </span>
-                  <label>
+                  <label className="inline-flex min-w-0">
                     <span className="sr-only">Tanggal akhir</span>
                     <input
+                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
                       aria-label="Tanggal akhir"
                       type="date"
                       value={customEndDate}
@@ -882,6 +985,7 @@ export function DashboardPage() {
                     />
                   </label>
                   <button
+                    className="min-h-[25px] cursor-pointer whitespace-nowrap rounded-md border border-[#e8eee9] bg-[#f7faf7] px-1.5 py-[2px] text-[9px] font-semibold text-[#397e6d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2]"
                     type="button"
                     onClick={() => {
                       if (
@@ -908,26 +1012,39 @@ export function DashboardPage() {
             </div>
           </div>
           {periodError && (
-            <p className="dashboard-period-error" role="alert">
+            <p
+              className="dashboard-period-error mt-[5px] text-[9px] leading-[1.35] text-[#bd4d4d]"
+              role="alert"
+            >
               {periodError}
             </p>
           )}
 
-          <div className="dashboard-reference-balance-content">
-            <span className="dashboard-reference-muted">Total balance</span>
-            <strong
-              className="dashboard-reference-balance-value"
-              aria-busy={isLoading && !overview}
-            >
-              {isLoading && !overview
-                ? "Memuat…"
-                : overview
-                  ? formatCurrency(overview.totalCurrentBalance, currency)
-                  : "—"}
-            </strong>
-            <div className="dashboard-reference-mini-stat">
+          <div className="dashboard-reference-balance-content mt-auto flex flex-col items-start pt-[38px]">
+            <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+              Total balance
+            </span>
+            {isLoading && !overview ? (
+              <strong
+                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums"
+                aria-busy
+              >
+                Memuat…
+              </strong>
+            ) : overview ? (
+              <AnimatedCurrencyValue
+                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums"
+                amount={overview.totalCurrentBalance}
+                currency={currency}
+              />
+            ) : (
+              <strong className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums">
+                —
+              </strong>
+            )}
+            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ↗
@@ -939,9 +1056,9 @@ export function DashboardPage() {
                   : "—"}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat">
+            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ↘
@@ -956,10 +1073,13 @@ export function DashboardPage() {
           </div>
         </article>
 
-        <article className="dashboard-stat-card dashboard-stat-card--lime dashboard-reference-card dashboard-reference-income-card">
-          <div className="dashboard-reference-card-top">
+        <article
+          className="dashboard-stat-card dashboard-stat-card--lime dashboard-reference-card dashboard-reference-income-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none max-[560px]:min-h-[205px]"
+          data-dashboard-entrance
+        >
+          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#252b27] max-[420px]:items-start max-[420px]:flex-col">
             <span>My Income</span>
-            <span className="dashboard-reference-card-date">
+            <span className="dashboard-reference-card-date inline-flex items-center gap-[5px] whitespace-nowrap text-[9px] font-medium text-[#555b57]">
               {new Intl.DateTimeFormat("id-ID", {
                 month: "long",
                 year: "numeric",
@@ -969,15 +1089,25 @@ export function DashboardPage() {
             </span>
           </div>
 
-          <div className="dashboard-reference-income-content">
+          <div className="dashboard-reference-income-content flex min-h-[126px] items-end justify-between gap-2 pb-[13px]">
             <div>
-              <span className="dashboard-reference-muted">Total income</span>
-              <strong className="dashboard-reference-income-value">
-                {summary ? formatCurrency(summary.totalIncome, currency) : "—"}
-              </strong>
+              <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+                Total income
+              </span>
+              {summary ? (
+                <AnimatedCurrencyValue
+                  className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#171a18]"
+                  amount={summary.totalIncome}
+                  currency={currency}
+                />
+              ) : (
+                <strong className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#171a18]">
+                  —
+                </strong>
+              )}
             </div>
             <div
-              className="dashboard-reference-mini-bars"
+              className="dashboard-reference-mini-bars flex h-[38px] shrink-0 items-end gap-[3px] pb-[2px]"
               aria-label="Tren pemasukan bulanan"
             >
               {months.map((month) => {
@@ -989,6 +1119,7 @@ export function DashboardPage() {
                 return (
                   <i
                     key={month.month}
+                    className="min-h-[3px] w-[6px] rounded-t-[2px] bg-[#d9f0d9] nth-[3n]:bg-[#b5e5b4] nth-[3n+2]:bg-[#c6ebbd]"
                     style={{ height: `${Math.max(8, (amount / peak) * 100)}%` }}
                   />
                 );
@@ -996,10 +1127,10 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="dashboard-reference-income-stats">
-            <div className="dashboard-reference-mini-stat">
+          <div className="dashboard-reference-income-stats flex flex-wrap gap-2 border-b border-[#f1f1f1] pb-[10px]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ↗
@@ -1008,8 +1139,8 @@ export function DashboardPage() {
               <strong
                 className={
                   incomeComparison && incomeComparison.difference < 0
-                    ? "is-negative"
-                    : ""
+                    ? "is-negative text-[#df7a83]"
+                    : "text-[#42a982]"
                 }
               >
                 {incomeComparison?.percentage === null || !incomeComparison
@@ -1017,9 +1148,9 @@ export function DashboardPage() {
                   : `${incomeComparison.difference > 0 ? "+" : ""}${formatPercent(incomeComparison.percentage)}`}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ◈
@@ -1029,20 +1160,26 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="dashboard-reference-income-sources">
+          <div className="dashboard-reference-income-sources grid min-w-0 grid-cols-3 pt-[9px]">
             {topIncomeCategories.length > 0 ? (
               topIncomeCategories.map((category) => (
-                <div key={category.categoryId}>
-                  <span title={category.categoryName}>
+                <div
+                  className="flex min-w-0 flex-col gap-[2px] border-l-2 border-[#d6eaa2] pl-2 first:border-l-[#c9dfcf] nth-[3n]:border-l-[#b5e5b4]"
+                  key={category.categoryId}
+                >
+                  <span
+                    className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-[#929894]"
+                    title={category.categoryName}
+                  >
                     {category.categoryName}
                   </span>
-                  <strong>
+                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] font-medium text-[#29342d]">
                     {formatCompactCurrency(category.totalAmount, currency)}
                   </strong>
                 </div>
               ))
             ) : (
-              <p>
+              <p className="col-span-full m-0 text-[10px] text-[#929894]">
                 {isLoading
                   ? "Memuat kategori…"
                   : "Belum ada kategori pemasukan"}
@@ -1051,16 +1188,29 @@ export function DashboardPage() {
           </div>
         </article>
 
-        <article className="dashboard-stat-card dashboard-stat-card--coral dashboard-reference-card dashboard-reference-expense-card">
-          <strong className="dashboard-reference-expense-value">
-            {summary ? formatCurrency(summary.totalExpense, currency) : "—"}
-          </strong>
-          <span className="dashboard-reference-muted">Total expense</span>
+        <article
+          className="dashboard-stat-card dashboard-stat-card--coral dashboard-reference-card dashboard-reference-expense-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none min-[561px]:max-[820px]:col-span-full max-[560px]:min-h-[205px]"
+          data-dashboard-entrance
+        >
+          {summary ? (
+            <AnimatedCurrencyValue
+              className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#171a18]"
+              amount={summary.totalExpense}
+              currency={currency}
+            />
+          ) : (
+            <strong className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#171a18]">
+              —
+            </strong>
+          )}
+          <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+            Total expense
+          </span>
 
-          <div className="dashboard-reference-expense-stats">
-            <div className="dashboard-reference-mini-stat">
+          <div className="dashboard-reference-expense-stats mt-[10px] flex flex-wrap gap-[6px]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ↗
@@ -1069,8 +1219,8 @@ export function DashboardPage() {
               <strong
                 className={
                   expenseComparison && expenseComparison.difference < 0
-                    ? "is-negative"
-                    : ""
+                    ? "is-negative text-[#df7a83]"
+                    : "text-[#42a982]"
                 }
               >
                 {expenseComparison?.percentage === null || !expenseComparison
@@ -1078,9 +1228,9 @@ export function DashboardPage() {
                   : `${expenseComparison.difference > 0 ? "+" : ""}${formatPercent(expenseComparison.percentage)}`}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
               <span
-                className="dashboard-reference-mini-icon"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
                 aria-hidden="true"
               >
                 ◈
@@ -1094,12 +1244,12 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="dashboard-reference-meter-labels">
+          <div className="dashboard-reference-meter-labels mb-[6px] mt-4 flex justify-between text-[8px] text-[#737975]">
             <span>0</span>
             <span>50</span>
             <span>100</span>
           </div>
-          <div className="dashboard-reference-expense-meter">
+          <div className="dashboard-reference-expense-meter grid h-[60px] grid-cols-[repeat(24,minmax(0,1fr))] items-end gap-[3px]">
             {Array.from({ length: 24 }, (_, index) => {
               const percentage = Math.max(
                 0,
@@ -1108,14 +1258,12 @@ export function DashboardPage() {
               return (
                 <i
                   key={index}
-                  className={
-                    index < Math.ceil(percentage / (100 / 24)) ? "filled" : ""
-                  }
+                  className={`h-full rounded-[10px] ${index < Math.ceil(percentage / (100 / 24)) ? "filled bg-[#a6d82d]" : "bg-[#f0f5df]"}`}
                 />
               );
             })}
           </div>
-          <div className="dashboard-reference-expense-footer">
+          <div className="dashboard-reference-expense-footer mt-3 flex justify-between gap-2 text-[10px] text-[#727975]">
             <span>
               {new Intl.DateTimeFormat("id-ID", {
                 month: "long",
@@ -1124,7 +1272,7 @@ export function DashboardPage() {
                 new Date(Number(selectedYear), Number(selectedMonth), 1),
               )}
             </span>
-            <span>
+            <span className="overflow-hidden text-ellipsis whitespace-nowrap text-right">
               {budgetTotals.totalBudget > 0
                 ? `Budget usage ${formatPercent(Math.max(0, budgetTotals.usagePercentage ?? 0))}`
                 : "Set a monthly budget"}
@@ -1133,40 +1281,46 @@ export function DashboardPage() {
         </article>
       </section>
 
-      <section className="dashboard-primary-grid">
+      <section className="dashboard-primary-grid grid grid-cols-[minmax(0,1.45fr)_minmax(290px,1fr)] items-stretch gap-[9px] max-[1050px]:grid-cols-1">
         <article
-          className="dashboard-panel dashboard-money-flow"
+          className="dashboard-panel dashboard-money-flow flex min-h-[315px] min-w-0 flex-col rounded-2xl border border-[#ededed] bg-white p-[14px] shadow-none min-[1051px]:min-h-[350px]"
+          data-dashboard-entrance
           aria-labelledby="dashboard-money-flow-title"
         >
-          <div className="dashboard-panel-heading dashboard-panel-heading--money-flow">
+          <div className="dashboard-panel-heading dashboard-panel-heading--money-flow flex min-h-5 items-center justify-between gap-[10px] max-[760px]:items-start max-[760px]:flex-col">
             <div className="dashboard-money-flow-title">
-              <h3 id="dashboard-money-flow-title">Money Flow</h3>
+              <h3
+                className="m-0 text-[11px] font-semibold text-[#292e2b]"
+                id="dashboard-money-flow-title"
+              >
+                Money Flow
+              </h3>
             </div>
 
-            <div className="dashboard-money-flow-header-actions">
+            <div className="dashboard-money-flow-header-actions ml-auto flex min-w-0 items-center gap-3 max-[760px]:w-full max-[760px]:justify-between max-[760px]:flex-wrap max-[760px]:ml-0">
               <div
-                className="dashboard-chart-legend dashboard-chart-legend--inline"
+                className="dashboard-chart-legend dashboard-chart-legend--inline m-0 flex min-w-0 items-center justify-center gap-[10px]"
                 aria-label="Keterangan grafik"
               >
-                <span>
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--income"
+                    className="dashboard-legend-dot dashboard-legend-dot--income size-[9px] shrink-0 rounded-[3px] bg-[#397e6d]"
                     aria-hidden="true"
                   />
                   Income
                 </span>
 
-                <span>
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--expense"
+                    className="dashboard-legend-dot dashboard-legend-dot--expense size-[9px] shrink-0 rounded-[3px] bg-[#a6d82d]"
                     aria-hidden="true"
                   />
                   Expense
                 </span>
 
-                <span>
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--space"
+                    className="dashboard-legend-dot dashboard-legend-dot--space size-[9px] shrink-0 rounded-[3px] border border-[#dcebe3] bg-[repeating-linear-gradient(145deg,#eff7f2_0_3px,#e4f0e9_3px_5px)]"
                     aria-hidden="true"
                   />
                   Space
@@ -1174,27 +1328,23 @@ export function DashboardPage() {
               </div>
 
               {periodMode === "month" ? (
-                <label className="dashboard-period-select dashboard-granularity-select">
+                <label className="dashboard-period-select dashboard-granularity-select min-w-0 flex-[0_0_auto]">
                   <span className="sr-only">
                     Granularitas grafik Money Flow
                   </span>
                   <select
+                    className="min-h-[27px] min-w-[82px] max-w-[96px] cursor-pointer rounded-md border-0 bg-[#f8f9f8] px-[7px] py-[3px] text-[9px] font-semibold text-[#555d58] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#347b67]"
                     aria-label="Granularitas grafik Money Flow"
-                    value={moneyFlowGranularity}
-                    onChange={(event) =>
-                      setMoneyFlowGranularity(
-                        event.target.value as "DAY" | "WEEK",
-                      )
-                    }
+                    defaultValue="WEEK"
                   >
                     <option value="WEEK">Weekly</option>
-                    <option value="DAY">Daily</option>
                   </select>
                 </label>
               ) : (
-                <label className="dashboard-period-select">
+                <label className="dashboard-period-select min-w-0 flex-[0_0_auto]">
                   <span className="sr-only">Rentang grafik</span>
                   <select
+                    className="min-h-[27px] max-w-[145px] cursor-pointer rounded-md border-0 bg-[#f8f9f8] px-[7px] py-[3px] text-[9px] font-semibold text-[#555d58] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#347b67]"
                     value={selectedPeriod}
                     onChange={(event) =>
                       setSelectedPeriod(event.target.value as "6" | "12")
@@ -1211,39 +1361,53 @@ export function DashboardPage() {
           {(
             isMonthlyRange ? granularCashFlowLoading : isLoading && !overview
           ) ? (
-            <div className="dashboard-chart-loading" role="status">
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
+            <div
+              className="dashboard-chart-loading flex h-[245px] min-w-0 items-end gap-[9px] py-[10px] pb-[27px] min-[1051px]:h-[280px]"
+              role="status"
+            >
+              {["40%", "68%", "50%", "80%", "61%", "90%"].map((height) => (
+                <span
+                  className="min-w-0 flex-1 animate-pulse rounded-t-[6px] bg-gradient-to-b from-[#f0f4ee] to-[#e6eee5] motion-reduce:animate-none"
+                  key={height}
+                  style={{ height }}
+                />
+              ))}
             </div>
           ) : (
               isMonthlyRange ? granularCashFlowError : !overview && errorMessage
             ) ? (
-            <div className="dashboard-empty-state" role="status">
-              <strong>Grafik belum tersedia</strong>
-              <p>
+            <div
+              className="dashboard-empty-state flex min-h-[175px] flex-col items-center justify-center text-center"
+              role="status"
+            >
+              <strong className="mt-[11px] text-[13px] text-[#202823]">
+                Grafik belum tersedia
+              </strong>
+              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#849089]">
                 {isMonthlyRange
                   ? granularCashFlowError
                   : (errorMessage ?? "Data grafik belum berhasil dimuat.")}
               </p>
             </div>
           ) : !hasMoneyFlowData ? (
-            <div className="dashboard-empty-state">
-              <span className="dashboard-empty-state-icon" aria-hidden="true">
+            <div className="dashboard-empty-state flex min-h-[175px] flex-col items-center justify-center text-center">
+              <span
+                className="dashboard-empty-state-icon grid size-[38px] place-items-center rounded-[11px] bg-[#eaf5ef] text-xl text-[#347b67]"
+                aria-hidden="true"
+              >
                 ↗
               </span>
-              <strong>Belum ada aktivitas keuangan</strong>
-              <p>
+              <strong className="mt-[11px] text-[13px] text-[#202823]">
+                Belum ada aktivitas keuangan
+              </strong>
+              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#849089]">
                 Grafik akan muncul setelah transaksi atau alokasi anggaran
                 tersedia pada periode yang dipilih.
               </p>
             </div>
           ) : (
-            <div className="dashboard-chart">
-              <div className="dashboard-chart-axis" aria-hidden="true">
+            <div className="dashboard-chart mt-3 block h-[250px] min-h-0 min-w-0 flex-1 min-[1051px]:h-[280px] max-[760px]:h-[220px]">
+              <div className="dashboard-chart-axis hidden" aria-hidden="true">
                 <span>
                   {formatCompactCurrency(moneyFlowScaleMaximum, currency)}
                 </span>
@@ -1254,20 +1418,20 @@ export function DashboardPage() {
               </div>
 
               <div
-                className="dashboard-chart-plot"
+                className="dashboard-chart-plot relative h-[250px] w-full min-w-0 min-[1051px]:h-[280px] max-[760px]:h-[220px]"
                 role="img"
                 aria-label={
                   isMonthlyRange
-                    ? `Grafik pemasukan dan pengeluaran secara ${moneyFlowGranularity === "DAY" ? "harian" : "mingguan"}, dengan total alokasi anggaran bulanan ${formatCurrency(activeMonthlySpace, currency)} sebagai referensi.`
+                    ? `Grafik pemasukan dan pengeluaran secara mingguan, dengan total alokasi anggaran bulanan ${formatCurrency(activeMonthlySpace, currency)} sebagai referensi.`
                     : `Grafik perbandingan pemasukan, pengeluaran, dan total alokasi anggaran selama ${moneyFlowItems.length} bulan.`
                 }
               >
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--one" />
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--two" />
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--three" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--one absolute inset-x-0 top-0 z-0 border-t border-dashed border-[#edf0ed] pointer-events-none" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--two absolute inset-x-0 top-1/2 z-0 border-t border-dashed border-[#edf0ed] pointer-events-none" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--three absolute inset-x-0 bottom-[27px] z-0 border-t border-solid border-[#edf0ed] pointer-events-none" />
                 {isMonthlyRange && activeMonthlySpace > 0 && (
                   <div
-                    className="dashboard-chart-space-reference"
+                    className="dashboard-chart-space-reference absolute inset-x-0 z-[1] border-t-2 border-dashed border-[#b8cfc2] pointer-events-none"
                     style={{
                       bottom: `calc(17px + ${monthlySpaceReferenceHeight}%)`,
                     }}
@@ -1276,7 +1440,7 @@ export function DashboardPage() {
                 )}
 
                 <div
-                  className={`dashboard-chart-columns dashboard-chart-columns--${moneyFlowBarMode}`}
+                  className={`dashboard-chart-columns dashboard-chart-columns--${moneyFlowBarMode} relative z-[2] grid h-full w-full min-w-0 grid-cols-[repeat(12,minmax(0,1fr))] gap-[2px] max-[760px]:gap-px`}
                   style={{
                     gridTemplateColumns: `repeat(${Math.max(moneyFlowItems.length, 1)}, minmax(0, 1fr))`,
                   }}
@@ -1296,9 +1460,12 @@ export function DashboardPage() {
                     ].sort((first, second) => second.value - first.value);
 
                     return (
-                      <div className="dashboard-chart-column" key={item.key}>
+                      <div
+                        className="dashboard-chart-column flex h-full min-w-0 flex-col items-center justify-end gap-0"
+                        key={item.key}
+                      >
                         <div
-                          className="dashboard-chart-bars dashboard-chart-bars--overlapped"
+                          className="dashboard-chart-bars dashboard-chart-bars--overlapped relative isolate block h-[calc(100%-17px)] w-full min-w-0 overflow-visible"
                           title={[
                             item.title,
                             `Pemasukan: ${formatCurrency(item.income, currency)}`,
@@ -1308,7 +1475,7 @@ export function DashboardPage() {
                         >
                           {item.space > 0 && (
                             <div
-                              className="dashboard-chart-bar dashboard-chart-bar--space"
+                              className="dashboard-chart-bar dashboard-chart-bar--space absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] border border-[#dcebe3] bg-[repeating-linear-gradient(145deg,#f0f8f4_0_5px,#e7f2ed_5px_7px)] opacity-100 transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none"
                               style={{
                                 height: `${Math.min(88, Math.max(0, (item.space / moneyFlowScaleMaximum) * 100))}%`,
                                 zIndex: 1,
@@ -1319,7 +1486,7 @@ export function DashboardPage() {
                           {chartSeries.map((series, index) => (
                             <div
                               key={series.key}
-                              className={`dashboard-chart-bar ${series.className}`}
+                              className={`dashboard-chart-bar ${series.className} absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none ${series.key === "income" ? "bg-[#397e6d]" : "bg-[#a6d82d]"}`}
                               style={{
                                 height: `${Math.min(88, Math.max(0, (series.value / moneyFlowScaleMaximum) * 100))}%`,
                                 zIndex: index + 2,
@@ -1328,7 +1495,7 @@ export function DashboardPage() {
                             />
                           ))}
                         </div>
-                        <span className="dashboard-chart-month">
+                        <span className="dashboard-chart-month mt-2 block w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[8px] leading-[1.4] tabular-nums text-[#8d928e] max-[760px]:text-[7px]">
                           {item.label}
                         </span>
                       </div>
@@ -1340,38 +1507,47 @@ export function DashboardPage() {
           )}
         </article>
         <article
-          className="dashboard-panel dashboard-remaining-panel"
+          className="dashboard-panel dashboard-remaining-panel flex min-h-[315px] min-w-0 flex-col gap-0 rounded-2xl border border-[#ededed] bg-white p-[14px] shadow-none min-[1051px]:min-h-[350px] max-[560px]:min-h-[290px]"
+          data-dashboard-entrance
           aria-labelledby="dashboard-remaining-title"
         >
-          <div className="dashboard-panel-heading">
+          <div className="dashboard-panel-heading flex min-h-5 items-center justify-between gap-[10px]">
             <div>
-              <h3 id="dashboard-remaining-title">Remaining Monthly</h3>
+              <h3
+                className="m-0 text-[10px] font-semibold text-[#292e2b]"
+                id="dashboard-remaining-title"
+              >
+                Remaining Monthly
+              </h3>
             </div>
-            <Link className="dashboard-panel-link" to="/budgets">
+            <Link
+              className="dashboard-panel-link ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-[10px] font-medium text-[#454d48] no-underline hover:text-[#347b67]"
+              to="/budgets"
+            >
               Budget setting <span aria-hidden="true">→</span>
             </Link>
           </div>
 
-          <div className="dashboard-remaining-main">
-            <div>
-              <strong className="dashboard-remaining-percent">
+          <div className="dashboard-remaining-main mt-5 flex items-center justify-between gap-[10px] max-[560px]:items-start">
+            <div className="flex min-w-0 flex-col gap-[3px]">
+              <strong className="dashboard-remaining-percent block text-5xl font-normal leading-none tracking-[-0.06em] text-[#202722]">
                 {budgetTotals.remainingPercentage === null
                   ? "—"
                   : formatPercent(budgetTotals.remainingPercentage)}
               </strong>
-              <span className="dashboard-remaining-percent-caption">
+              <span className="dashboard-remaining-percent-caption mt-[3px] block text-[9px] leading-[1.35] text-[#858d87]">
                 Monthly budget remaining
               </span>
-              <div className="dashboard-reference-additional-stat">
+              <div className="dashboard-reference-additional-stat mt-[9px] flex items-center gap-[5px] whitespace-nowrap text-[9px] text-[#777e79]">
                 <span aria-hidden="true">◈</span>
                 <span>Additional AVG</span>
                 <strong
                   className={
                     budgetUsageChange === null
-                      ? "is-muted"
+                      ? "is-muted text-[#8b928d]"
                       : budgetUsageChange > 0
-                        ? "is-negative"
-                        : "is-positive"
+                        ? "is-negative text-[#c16b54]"
+                        : "is-positive text-[#268b68]"
                   }
                 >
                   {budgetUsageChange === null
@@ -1380,7 +1556,7 @@ export function DashboardPage() {
                 </strong>
               </div>
             </div>
-            <p className="dashboard-remaining-copy">
+            <p className="dashboard-remaining-copy m-0 max-w-[150px] text-[10px] leading-[1.55] text-right text-[#525a55]">
               {!budgetLoaded || budgetTotals.totalBudget <= 0
                 ? "Tetapkan anggaran bulanan untuk mulai memantau kesehatan pengeluaran Anda."
                 : budgetTotals.usagePercentage !== null &&
@@ -1396,33 +1572,45 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="dashboard-reference-budget-tiles dashboard-reference-budget-tiles--top-budgets">
+          <div className="dashboard-reference-budget-tiles dashboard-reference-budget-tiles--top-budgets mt-auto grid h-[170px] grid-cols-3 items-end gap-1 pt-[9px] max-[560px]:h-[160px]">
             {topBudgetAllocations.length > 0 ? (
               topBudgetAllocations.map((budget, index) => {
                 const usage = Math.max(0, toAmount(budget.usagePercentage));
                 const cappedUsage = Math.min(100, usage);
                 return (
                   <div
-                    className={`dashboard-reference-budget-tile dashboard-reference-budget-tile--top-${index + 1}`}
+                    className={`dashboard-reference-budget-tile dashboard-reference-budget-tile--top-${index + 1} relative flex min-h-[104px] min-w-0 flex-col justify-start gap-[3px] overflow-hidden rounded-[9px] p-[9px_8px] text-white ${index === 0 ? "bg-[#397e6d]" : index === 1 ? "bg-[#a6d82d] text-[#26351d]" : "bg-[#26b995]"} max-[560px]:p-[8px_6px]`}
                     key={budget.budgetId}
                     style={{ height: `${66 + cappedUsage * 0.34}%` }}
                   >
-                    <strong>{formatPercent(usage)}</strong>
-                    <span title={budget.categoryName}>
+                    <strong className="text-[clamp(15px,1.4vw,19px)] font-medium leading-[1.1]">
+                      {formatPercent(usage)}
+                    </strong>
+                    <span
+                      className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] font-semibold"
+                      title={budget.categoryName}
+                    >
                       {budget.categoryName}
                     </span>
-                    <small>
+                    <small
+                      className={`mt-auto overflow-hidden border-t border-white/20 pt-[5px] text-[8px] leading-[1.35] text-ellipsis whitespace-nowrap ${index === 1 ? "border-[#26351d]/[0.18]" : ""}`}
+                    >
                       {formatCompactCurrency(budget.actualAmount, currency)} /{" "}
                       {formatCompactCurrency(budget.budgetAmount, currency)}
                     </small>
-                    <div className="dashboard-reference-budget-track">
-                      <i style={{ width: `${cappedUsage}%` }} />
+                    <div
+                      className={`dashboard-reference-budget-track mt-[5px] h-[3px] rounded bg-white/25 ${index === 1 ? "bg-[#26351d]/[0.18]" : ""}`}
+                    >
+                      <i
+                        className={`block h-full rounded-[inherit] bg-white ${index === 1 ? "bg-[#26351d]" : ""}`}
+                        style={{ width: `${cappedUsage}%` }}
+                      />
                     </div>
                   </div>
                 );
               })
             ) : (
-              <div className="dashboard-remaining-no-budgets">
+              <div className="dashboard-remaining-no-budgets col-span-full grid place-items-center rounded-[9px] border border-dashed border-[#dce5de] p-3 text-center text-[8px] text-[#8b938d]">
                 {budgetLoaded
                   ? "Belum ada alokasi anggaran untuk periode ini."
                   : "Memuat alokasi anggaran…"}
@@ -1432,49 +1620,79 @@ export function DashboardPage() {
         </article>
       </section>
 
-      <section className="dashboard-transaction-modules-grid">
+      <section className="dashboard-transaction-modules-grid grid w-full min-w-0 grid-cols-[minmax(0,1.65fr)_minmax(300px,0.95fr)] items-stretch gap-3 max-[1050px]:grid-cols-1">
         <section
-          className="dashboard-panel dashboard-recent-transactions"
+          className="dashboard-panel dashboard-recent-transactions min-w-0 self-stretch overflow-hidden rounded-2xl border border-[#ededed] bg-white p-0 shadow-none"
+          data-dashboard-entrance
           aria-labelledby="dashboard-recent-transactions-title"
         >
-          <div className="dashboard-panel-heading dashboard-recent-heading">
+          <div className="dashboard-panel-heading dashboard-recent-heading flex min-h-[46px] items-center justify-between gap-[10px] border-b border-[#f0f0f0] px-[14px]">
             <div>
-              <h3 id="dashboard-recent-transactions-title">
+              <h3
+                className="m-0 text-sm font-semibold text-[#292e2b]"
+                id="dashboard-recent-transactions-title"
+              >
                 Transaction History
               </h3>
-              <p>Lima transaksi terbaru dari aktivitas keuangan Anda.</p>
+              <p className="hidden">
+                Lima transaksi terbaru dari aktivitas keuangan Anda.
+              </p>
             </div>
-            <Link className="dashboard-panel-link" to="/transactions">
+            <Link
+              className="dashboard-panel-link inline-flex shrink-0 items-center gap-1.5 text-[10px] font-bold text-[#202823] no-underline hover:text-[#347b67]"
+              to="/transactions"
+            >
               Semua transaksi <span aria-hidden="true">→</span>
             </Link>
           </div>
 
-          <div className="dashboard-recent-table-wrap">
-            <table className="dashboard-recent-table">
+          <div className="dashboard-recent-table-wrap w-full overflow-x-auto">
+            <table className="dashboard-recent-table w-full min-w-[680px] border-collapse text-left">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Date</th>
-                  <th>Transaction</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Action</th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Name
+                  </th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Date
+                  </th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Transaction
+                  </th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Amount
+                  </th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Status
+                  </th>
+                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                    Action
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {recentTransactionsLoading ? (
                   <tr>
-                    <td colSpan={6}>
-                      <div className="dashboard-recent-state" role="status">
+                    <td
+                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      colSpan={6}
+                    >
+                      <div
+                        className="dashboard-recent-state px-3 py-6 text-center text-[#849089]"
+                        role="status"
+                      >
                         Memuat transaksi terbaru…
                       </div>
                     </td>
                   </tr>
                 ) : recentTransactionsError ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td
+                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      colSpan={6}
+                    >
                       <div
-                        className="dashboard-recent-state dashboard-recent-state--error"
+                        className="dashboard-recent-state dashboard-recent-state--error px-3 py-6 text-center text-[#c56f63]"
                         role="status"
                       >
                         {recentTransactionsError}
@@ -1483,8 +1701,11 @@ export function DashboardPage() {
                   </tr>
                 ) : recentTransactions.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
-                      <div className="dashboard-recent-state">
+                    <td
+                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      colSpan={6}
+                    >
+                      <div className="dashboard-recent-state px-3 py-6 text-center text-[#849089]">
                         Belum ada transaksi aktif.
                       </div>
                     </td>
@@ -1519,11 +1740,14 @@ export function DashboardPage() {
                       timeZone: "Asia/Jakarta",
                     }).format(new Date(transaction.transactionDate));
                     return (
-                      <tr key={transaction.id}>
-                        <td>
-                          <div className="dashboard-recent-name">
+                      <tr
+                        className="transition-colors duration-[120ms] hover:bg-[#f8faf8]"
+                        key={transaction.id}
+                      >
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                          <div className="dashboard-recent-name flex min-w-[160px] items-center gap-[9px]">
                             <span
-                              className={`dashboard-recent-type-icon dashboard-recent-type-icon--${transaction.type.toLowerCase()}`}
+                              className={`dashboard-recent-type-icon dashboard-recent-type-icon--${transaction.type.toLowerCase()} grid size-[25px] shrink-0 place-items-center rounded-[7px] bg-[#eff6f1] font-extrabold text-[#347b67] ${transaction.type === "EXPENSE" ? "bg-[#f4f7e8] text-[#7d9c2b]" : transaction.type === "TRANSFER" ? "bg-[#f0f3f5] text-[#687d8a]" : ""}`}
                               style={
                                 transaction.type !== "TRANSFER" && categoryColor
                                   ? {
@@ -1540,22 +1764,24 @@ export function DashboardPage() {
                                 <CategoryIcon size={15} strokeWidth={1.9} />
                               )}
                             </span>
-                            <strong>
+                            <strong className="max-w-[220px] overflow-hidden text-ellipsis text-[12px] text-[#202823]">
                               {transaction.description?.trim() || typeLabel}
                             </strong>
                           </div>
                         </td>
-                        <td>{dateLabel}</td>
-                        <td>
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                          {dateLabel}
+                        </td>
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
                           <span
-                            className={`dashboard-recent-type dashboard-recent-type--${transaction.type.toLowerCase()}`}
+                            className={`dashboard-recent-type dashboard-recent-type--${transaction.type.toLowerCase()} inline-flex items-center rounded-md bg-[#f1f7f3] px-[7px] py-1 text-[10px] font-semibold text-[#347b67] ${transaction.type === "EXPENSE" ? "bg-[#f5f8e9] text-[#78932d]" : transaction.type === "TRANSFER" ? "bg-[#f0f3f5] text-[#687d8a]" : ""}`}
                           >
                             {typeLabel}
                           </span>
                         </td>
-                        <td>
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
                           <strong
-                            className={`dashboard-recent-amount dashboard-recent-amount--${transaction.type.toLowerCase()}`}
+                            className={`dashboard-recent-amount dashboard-recent-amount--${transaction.type.toLowerCase()} text-[12px] text-[#202823] tabular-nums ${transaction.type === "INCOME" ? "text-[#347b67]" : transaction.type === "EXPENSE" ? "text-[#a96659]" : ""}`}
                           >
                             {transaction.type === "INCOME"
                               ? "+"
@@ -1568,9 +1794,9 @@ export function DashboardPage() {
                             )}
                           </strong>
                         </td>
-                        <td>
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
                           <span
-                            className={`dashboard-recent-status dashboard-recent-status--${transaction.status.toLowerCase()}`}
+                            className={`dashboard-recent-status dashboard-recent-status--${transaction.status.toLowerCase()} inline-flex items-center rounded-md bg-[#f1f7f3] px-[7px] py-1 text-[10px] font-semibold text-[#347b67] ${transaction.status === "VOIDED" ? "bg-[#fff1f1] text-[#ae4b4b]" : ""}`}
                           >
                             {transaction.status === "ACTIVE"
                               ? "Aktif"
@@ -1579,9 +1805,9 @@ export function DashboardPage() {
                                 : transaction.status}
                           </span>
                         </td>
-                        <td>
+                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
                           <Link
-                            className="dashboard-recent-action"
+                            className="dashboard-recent-action text-[10px] font-bold text-[#347b67] no-underline hover:text-[#225d4d] hover:underline"
                             to={`/transactions/${encodeURIComponent(transaction.id)}`}
                             aria-label={`Lihat transaksi ${transaction.description || typeLabel}`}
                           >
@@ -1598,22 +1824,12 @@ export function DashboardPage() {
         </section>
 
         <section
-          className="dashboard-module-section"
+          className="dashboard-module-section min-w-0 self-stretch"
           aria-label="Transaksi berulang"
         >
           <RecurringPerformanceSection />
         </section>
       </section>
-
-      {/* <footer className="dashboard-footer">
-        <span className="dashboard-footer-mark" aria-hidden="true">
-          ✳
-        </span>
-        <div>
-          <strong>Keuangan lebih terarah, keputusan lebih baik.</strong>
-        </div>
-        <span className="dashboard-footer-currency">{currency}</span>
-      </footer> */}
     </main>
   );
 }
