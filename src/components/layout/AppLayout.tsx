@@ -273,19 +273,20 @@ const navLinkClass = [
   "relative flex w-full min-w-0 min-h-[31px] items-center gap-2",
   "rounded-[7px] border border-transparent px-2",
   "font-[inherit] text-left text-[10px] font-medium",
-  "text-[#85898e] no-underline",
+  "text-[#b0c1d0] no-underline",
   "transition-[background,color,border-color] duration-150 ease-in-out",
   "[&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:shrink-0",
-  "[&>svg]:text-[#92999a] [&>svg]:[stroke-width:1.8]",
+  "[&>svg]:text-[#91a9bc] [&>svg]:[stroke-width:1.8]",
   "[&>span]:min-w-0 [&>span]:overflow-hidden",
   "[&>span]:text-ellipsis [&>span]:whitespace-nowrap",
-  "hover:bg-[#f8f9f8] hover:text-[#242b26]",
-  "hover:[&>svg]:text-[#59635d]",
-  "[&.is-active]:border-[#f0f0f0]",
-  "[&.is-active]:bg-[#f5f6f5]",
-  "[&.is-active]:font-semibold [&.is-active]:text-[#181d19]",
-  "[&.is-active]:[&>svg]:text-[#202722]",
-  "focus-visible:outline-2 focus-visible:outline-[#a6d82d]",
+  "hover:bg-[#1d2732] hover:text-[#fffffa]",
+  "hover:[&>svg]:text-[#baff29]",
+  "[&.is-active]:border-[rgb(186_255_41_/_24%)]",
+  "[&.is-active]:bg-[rgb(186_255_41_/_10%)]",
+  "[&.is-active]:font-semibold [&.is-active]:text-[#baff29]",
+  "[&.is-active]:shadow-[inset_3px_0_0_#baff29]",
+  "[&.is-active]:[&>svg]:text-[#baff29]",
+  "focus-visible:outline-2 focus-visible:outline-[#baff29]",
   "focus-visible:outline-offset-2",
 ].join(" ");
 
@@ -293,16 +294,18 @@ const navGroupToggleClass = [
   "relative flex min-h-[38px] w-full min-w-0 items-center",
   "justify-between gap-2 rounded-[7px] border border-transparent",
   "bg-transparent px-2 py-0 text-left font-[inherit]",
-  "text-[10px] font-medium text-[#85898e]",
+  "text-[10px] font-medium text-[#b0c1d0]",
   "transition-[background,color,border-color] duration-150 ease-in-out",
-  "hover:bg-[#f8f9f8] hover:text-[#242b26]",
-  "hover:[&>span>svg]:text-[#59635d]",
-  "[&>span>svg]:text-[#92999a]",
+  "hover:bg-[#1d2732] hover:text-[#fffffa]",
+  "hover:[&>span>svg]:text-[#baff29]",
+  "[&>span>svg]:text-[#91a9bc]",
   "[&>span>svg]:[stroke-width:1.8]",
-  "[&>svg]:shrink-0 [&>svg]:text-[#92999a]",
+  "[&>svg]:shrink-0 [&>svg]:text-[#91a9bc]",
   "[&>svg]:[stroke-width:1.8]",
-  "[&.is-active]:bg-[#f8f9f8] [&.is-active]:text-[#242b26]",
-  "focus-visible:outline-2 focus-visible:outline-[#a6d82d]",
+  "[&.is-active]:bg-[rgb(186_255_41_/_7%)] [&.is-active]:text-[#baff29]",
+  "[&.is-active]:[&>span>svg]:text-[#baff29]",
+  "[&.is-active]:[&>svg]:text-[#baff29]",
+  "focus-visible:outline-2 focus-visible:outline-[#baff29]",
   "focus-visible:outline-offset-2",
 ].join(" ");
 
@@ -338,7 +341,7 @@ function NavigationDropdown({
       </button>
 
       {isOpen && (
-        <div className="mt-[2px] ml-[10px] flex flex-col gap-[2px] border-l border-[#e8e8e8] pl-[7px]">
+        <div className="mt-[2px] ml-[10px] flex flex-col gap-[2px] border-l border-[#31516b] pl-[7px]">
           {items.map((item) => {
             const Icon = item.icon;
 
@@ -462,7 +465,7 @@ export function AppLayout() {
     <div
       className={[
         "grid min-h-screen w-full max-w-none grid-cols-[208px_minmax(0,1fr)]",
-        "m-0 overflow-clip rounded-none border-0 bg-white shadow-none",
+        "m-0 overflow-clip rounded-none border-0 bg-[#080a0e] shadow-none",
         "[&_*]:box-border",
         "min-[1400px]:grid-cols-[255px_minmax(0,1fr)]",
         "max-[1050px]:grid-cols-[180px_minmax(0,1fr)]",
@@ -486,26 +489,27 @@ export function AppLayout() {
       <aside
         className={[
           "sticky top-0 flex h-screen min-h-screen w-[208px]",
-          "flex-col overflow-y-auto border-r border-[#edf0eb]",
-          "bg-white px-[13px] py-5",
+          "flex-col overflow-y-auto border-r border-[#293440]",
+          "bg-[#080a0e] px-[13px] py-5 text-[#fffffa]",
           "min-[1400px]:w-[255px] min-[1400px]:min-w-[255px]",
           "min-[1400px]:px-4 min-[1400px]:pt-[22px] min-[1400px]:pb-[17px]",
           "max-[1050px]:w-[180px]",
           "max-[900px]:fixed max-[900px]:inset-y-0 max-[900px]:left-0",
           "max-[900px]:z-[1002] max-[900px]:w-[min(290px,calc(100vw-48px))]",
           "max-[900px]:min-w-0 max-[900px]:px-4 max-[900px]:pt-[18px]",
-          "max-[900px]:pb-4 max-[900px]:shadow-[18px_0_50px_rgb(19_28_48_/_12%)]",
+          "max-[900px]:pb-4 max-[900px]:shadow-[18px_0_50px_rgb(0_0_0_/_42%)]",
           "max-[900px]:-translate-x-[105%] max-[900px]:invisible",
           "max-[900px]:transition-[transform,visibility] max-[900px]:duration-200",
           "max-[900px]:[&.is-mobile-open]:visible",
           "max-[900px]:[&.is-mobile-open]:translate-x-0",
           "motion-reduce:transition-none",
+          isMobileNavOpen ? "is-mobile-open" : "",
         ].join(" ")}
       >
         <div
           className={[
             "hidden items-center justify-between px-[6px] pb-[17px]",
-            "text-[10px] font-bold tracking-[0.12em] text-[#8a94a6]",
+            "text-[10px] font-bold tracking-[0.12em] text-[#b0c1d0]",
             "max-[900px]:flex",
           ].join(" ")}
         >
@@ -516,8 +520,8 @@ export function AppLayout() {
             className={[
               "inline-grid h-[27px] w-[27px] shrink-0 place-items-center",
               "rounded-[7px] border border-transparent bg-transparent",
-              "text-[#92999a] hover:bg-[#f5f6f5] hover:text-[#242b26]",
-              "focus-visible:outline-2 focus-visible:outline-[#a6d82d]",
+              "text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]",
+              "focus-visible:outline-2 focus-visible:outline-[#baff29]",
               "focus-visible:outline-offset-2",
             ].join(" ")}
             aria-label="Tutup navigasi"
@@ -531,22 +535,22 @@ export function AppLayout() {
         <div className="mb-0 flex min-h-[39px] min-w-0 items-center gap-1 px-[3px]">
           <NavLink
             to="/"
-            className="flex min-w-0 flex-1 items-center gap-[10px] p-0 text-[#171a18] no-underline"
+            className="flex min-w-0 flex-1 items-center gap-[10px] p-0 text-[#fffffa] no-underline"
             aria-label="Fintech AI dashboard"
             onClick={closeMobileNavigation}
           >
             <span
-              className="relative grid h-[25px] w-[23px] shrink-0 place-items-center rounded bg-[#a6d82d] text-[13px] font-extrabold text-[#19220c]"
+              className="relative grid h-[25px] w-[23px] shrink-0 place-items-center rounded bg-[#baff29] text-[13px] font-extrabold text-[#002a54]"
               aria-hidden="true"
             >
               F
             </span>
 
             <span className="flex min-w-0 flex-col gap-[2px]">
-              <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[15px] font-bold tracking-[-0.4px] text-[#202722]">
+              <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[15px] font-bold tracking-[-0.4px] text-[#fffffa]">
                 Fintech AI
               </strong>
-              <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] text-[#96999e]">
+              <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] text-[#9bb2c4]">
                 Personal Finance
               </span>
             </span>
@@ -636,7 +640,7 @@ export function AppLayout() {
         <div
           className={[
             "mt-auto flex shrink-0 flex-col gap-[5px]",
-            "border-t border-[#edf0eb] pt-[13px]",
+            "border-t border-[#293440] pt-[13px]",
             "max-[820px]:pb-3",
             "max-[560px]:pt-[14px]",
           ].join(" ")}
@@ -648,13 +652,13 @@ export function AppLayout() {
                 "flex min-h-[35px] w-full items-center gap-[10px]",
                 "rounded-lg border border-transparent px-[10px]",
                 "bg-transparent text-left font-[inherit] text-[12px]",
-                "font-medium text-[#626d64] no-underline",
+                "font-medium text-[#b0c1d0] no-underline",
                 "transition-[color,background-color,border-color] duration-150",
-                "hover:bg-[#f5f7f1] hover:text-[#526c25]",
-                "focus-visible:outline-2 focus-visible:outline-[#a6d82d]",
+                "hover:bg-[#1d2732] hover:text-[#baff29]",
+                "focus-visible:outline-2 focus-visible:outline-[#baff29]",
                 "focus-visible:outline-offset-2",
                 isActive
-                  ? "is-active border-[#e6edda] bg-[#f2f6e9] text-[#526c25]"
+                  ? "is-active border-[rgb(186_255_41_/_24%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
                   : "",
               ].join(" ")
             }
@@ -670,8 +674,8 @@ export function AppLayout() {
               "flex min-h-[35px] w-full items-center gap-[10px]",
               "rounded-lg border border-transparent px-[10px]",
               "bg-transparent text-left font-[inherit] text-[12px]",
-              "font-medium text-[#737b75] transition-[color,background-color,border-color]",
-              "duration-150 hover:bg-[#fff3f1] hover:text-[#c25c4e]",
+              "font-medium text-[#b0c1d0] transition-[color,background-color,border-color]",
+              "duration-150 hover:bg-[rgb(229_72_77_/_10%)] hover:text-[#ff9292]",
               "disabled:cursor-not-allowed disabled:opacity-60",
               "focus-visible:outline-2 focus-visible:outline-[rgb(166_216_45_/_45%)]",
               "focus-visible:outline-offset-[3px]",
@@ -694,7 +698,7 @@ export function AppLayout() {
 
           {logoutError && (
             <p
-              className="m-0 px-[9px] text-[10px] leading-[1.5] text-[#c65353]"
+              className="m-0 px-[9px] text-[10px] leading-[1.5] text-[#ff9292]"
               role="alert"
             >
               {logoutError}
@@ -703,24 +707,24 @@ export function AppLayout() {
 
           <div
             className={[
-              "mt-[7px] rounded-xl border border-[#edf0e7]",
-              "bg-[#f8f9f6] px-[11px] pt-[13px] pb-3",
+              "mt-[7px] rounded-xl border border-[#31516b]",
+              "bg-[#11161d] px-[11px] pt-[13px] pb-3",
               "max-[560px]:px-[10px] max-[560px]:py-3",
             ].join(" ")}
           >
             <div className="flex items-center justify-between gap-[7px]">
-              <strong className="text-[12px] font-bold text-[#252d27]">
+              <strong className="text-[12px] font-bold text-[#fffffa]">
                 Upgrade Pro!
               </strong>
               <Crown
                 size={17}
                 strokeWidth={1.9}
-                className="shrink-0 text-[#a6c83b]"
+                className="shrink-0 text-[#baff29]"
                 aria-hidden="true"
               />
             </div>
 
-            <p className="mt-2 mb-3 text-[10px] leading-[1.55] text-[#858d85]">
+            <p className="mt-2 mb-3 text-[10px] leading-[1.55] text-[#b0c1d0]">
               Tingkatkan pengalaman finansial dengan fitur dan analisis yang
               lebih lengkap.
             </p>
@@ -730,11 +734,11 @@ export function AppLayout() {
                 to="/plans"
                 className={[
                   "inline-flex min-h-[30px] items-center justify-center gap-[5px]",
-                  "rounded-[7px] border border-[#a6d82d] bg-[#a6d82d]",
-                  "px-[10px] text-[10px] font-bold text-[#263512] no-underline",
+                  "rounded-[7px] border border-[#baff29] bg-[#baff29]",
+                  "px-[10px] text-[10px] font-bold text-[#002a54] no-underline",
                   "transition-[background-color,border-color,transform] duration-150",
-                  "hover:-translate-y-px hover:border-[#94c322] hover:bg-[#94c322]",
-                  "focus-visible:outline-2 focus-visible:outline-[rgb(166_216_45_/_45%)]",
+                  "hover:-translate-y-px hover:border-[#d0ff68] hover:bg-[#d0ff68]",
+                  "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                   "focus-visible:outline-offset-[3px]",
                 ].join(" ")}
                 onClick={closeMobileNavigation}
@@ -746,9 +750,9 @@ export function AppLayout() {
               <NavLink
                 to="/subscription"
                 className={[
-                  "text-[10px] font-medium text-[#737d73] no-underline",
-                  "hover:text-[#526c25] hover:underline",
-                  "focus-visible:outline-2 focus-visible:outline-[rgb(166_216_45_/_45%)]",
+                  "text-[10px] font-medium text-[#b0c1d0] no-underline",
+                  "hover:text-[#baff29] hover:underline",
+                  "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                   "focus-visible:outline-offset-[3px]",
                 ].join(" ")}
                 onClick={closeMobileNavigation}
@@ -772,82 +776,26 @@ export function AppLayout() {
           className={[
             "sticky top-0 z-[30] flex min-h-[64px] w-full min-w-0",
             "flex-row flex-nowrap items-center justify-between gap-3",
-            "border-b border-[#edf0eb] bg-white px-8 py-[9px]",
+            "border-b border-[#293440] bg-[#080a0e] px-8 py-[9px]",
             "max-[820px]:relative max-[820px]:min-h-[60px]",
             "max-[820px]:gap-2 max-[820px]:px-[18px]",
             "max-[820px]:py-2",
             "max-[560px]:min-h-[56px] max-[560px]:px-3",
             "max-[560px]:py-[7px]",
             "[&_*]:box-border",
-            "[&_.topbar-heading-group]:flex",
-            "[&_.topbar-heading-group]:min-w-0",
-            "[&_.topbar-heading-group]:max-w-none",
-            "[&_.topbar-heading-group]:flex-[1_1_0%]",
-            "[&_.topbar-heading-group]:flex-row",
-            "[&_.topbar-heading-group]:items-center",
-            "[&_.topbar-heading-group]:gap-[10px]",
-            "[&_.topbar-title]:min-w-0",
-            "[&_.topbar-title]:max-w-full",
-            "[&_.topbar-title]:flex-[1_1_0%]",
-            "[&_.topbar-title_h1]:overflow-hidden",
-            "[&_.topbar-title_h1]:text-ellipsis",
-            "[&_.topbar-title_h1]:whitespace-nowrap",
-            "[&_.topbar-title_h1]:m-0",
-            "[&_.topbar-title_h1]:mb-0",
-            "[&_.topbar-title_h1]:mt-px",
-            "[&_.topbar-title_h1]:text-[16px]",
-            "[&_.topbar-title_h1]:font-bold",
-            "[&_.topbar-title_h1]:leading-[1.25]",
-            "[&_.topbar-title_h1]:tracking-[-0.3px]",
-            "[&_.topbar-title_h1]:text-[#202722]",
-            "[&_.topbar-title_p]:mt-[2px]",
-            "[&_.topbar-title_p]:mb-0",
-            "[&_.topbar-title_p]:overflow-hidden",
-            "[&_.topbar-title_p]:text-ellipsis",
-            "[&_.topbar-title_p]:whitespace-nowrap",
-            "[&_.topbar-title_p]:text-[10px]",
-            "[&_.topbar-title_p]:leading-[1.35]",
-            "[&_.topbar-title_p]:text-[#96999e]",
-            "[&_.topbar-title_.eyebrow]:hidden",
-            "[&_.topbar-actions]:!flex",
-            "[&_.topbar-actions]:!w-max",
-            "[&_.topbar-actions]:!min-w-max",
-            "[&_.topbar-actions]:!max-w-none",
-            "[&_.topbar-actions]:!flex-[0_0_auto]",
-            "[&_.topbar-actions]:!flex-row",
-            "[&_.topbar-actions]:!flex-nowrap",
-            "[&_.topbar-actions]:!items-center",
-            "[&_.topbar-actions]:!justify-end",
-            "[&_.topbar-actions]:!gap-2",
-            "[&_.topbar-actions]:!ml-auto",
             "max-[900px]:gap-2",
-            "max-[900px]:[&_.topbar-actions]:!gap-[6px]",
-            "max-[900px]:[&_.layout-transaction-actions]:!gap-[5px]",
-            "max-[900px]:[&_.layout-account-actions]:!gap-[5px]",
             "max-[600px]:gap-[6px]",
-            "max-[600px]:[&_.topbar-heading-group]:!gap-[6px]",
-            "max-[600px]:[&_.topbar-title_h1]:!text-[18px]",
-            "max-[600px]:[&_.topbar-title_p]:!hidden",
-            "max-[600px]:[&_.topbar-title_.eyebrow]:!hidden",
-            "max-[600px]:[&_.topbar-actions]:!gap-[5px]",
-            "max-[600px]:[&_.layout-transaction-actions]:!gap-1",
-            "max-[600px]:[&_.layout-account-actions]:!gap-1",
             "max-[380px]:gap-1",
-            "max-[380px]:[&_.topbar-heading-group]:!gap-1",
-            "max-[380px]:[&_.topbar-title_h1]:!text-[15px]",
-            "max-[380px]:[&_.topbar-actions]:!gap-1",
-            "max-[380px]:[&_.layout-transaction-actions]:!gap-[3px]",
-            "max-[380px]:[&_.layout-account-actions]:!gap-[3px]",
           ].join(" ")}
         >
-          <div className="topbar-heading-group">
+          <div className="flex min-w-0 max-w-none flex-[1_1_0%] flex-row items-center gap-[10px] max-[600px]:gap-[6px] max-[380px]:gap-1">
             <button
               type="button"
               className={[
                 "hidden h-[38px] w-[38px] shrink-0 items-center justify-center",
-                "rounded-[10px] border border-[#e9edf2] bg-white text-[#394357]",
+                "rounded-[10px] border border-[#293440] bg-[#11161d] text-[#fffffa]",
                 "max-[900px]:inline-flex",
-                "focus-visible:outline-2 focus-visible:outline-[rgb(77_104_219_/_30%)]",
+                "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                 "focus-visible:outline-offset-2",
               ].join(" ")}
               aria-label={isMobileNavOpen ? "Tutup navigasi" : "Buka navigasi"}
@@ -857,33 +805,37 @@ export function AppLayout() {
               <Menu size={21} aria-hidden="true" />
             </button>
 
-            <div className="topbar-title flex min-w-0 flex-1 flex-col gap-[2px]">
-              <span className="eyebrow mb-0 text-[10px] leading-[1.2]">
+            <div className="flex min-w-0 max-w-full flex-[1_1_0%] flex-col gap-[2px]">
+              <span className="mb-0 hidden text-[10px] leading-[1.2]">
                 PERSONAL FINANCE
               </span>
-              <h1>{pageHeading.title}</h1>
-              <p>{pageHeading.description}</p>
+              <h1 className="mt-px mb-0 overflow-hidden text-ellipsis whitespace-nowrap text-[16px] font-bold leading-[1.25] tracking-[-0.3px] text-[#fffffa] max-[600px]:text-[18px] max-[380px]:text-[15px]">
+                {pageHeading.title}
+              </h1>
+              <p className="mt-[2px] mb-0 overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-[1.35] text-[#9bb2c4] max-[600px]:hidden">
+                {pageHeading.description}
+              </p>
             </div>
           </div>
 
-          <div className="topbar-actions layout-topbar-actions">
+          <div className="ml-auto flex w-max min-w-max max-w-none shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[6px] max-[600px]:gap-[5px] max-[380px]:gap-1">
             {showTransactionActions && (
-              <div className="layout-transaction-actions inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2">
+              <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-1 max-[380px]:gap-[3px]">
                 <Link
                   to="/transactions/transfer"
                   className={[
                     "inline-flex h-10 min-h-10 shrink-0 items-center justify-center",
                     "gap-[9px] whitespace-nowrap rounded-[10px]",
-                    "border border-[#e5e9f0] bg-white px-3",
-                    "text-[12px] font-semibold text-[#4e596c] no-underline",
-                    "hover:bg-[#f7f8fb] hover:text-[#1f293b]",
+                    "border border-[#293440] bg-[#11161d] px-3",
+                    "text-[12px] font-semibold text-[#d3dee7] no-underline",
+                    "hover:border-[#526579] hover:bg-[#1d2732] hover:text-[#fffffa]",
                     "max-[600px]:!h-[38px] max-[600px]:!min-h-[38px]",
                     "max-[600px]:!w-9 max-[600px]:!min-w-9 max-[600px]:!max-w-9",
                     "max-[600px]:!flex-[0_0_36px] max-[600px]:!gap-0 max-[600px]:!p-0",
                     "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
                     "max-[380px]:!w-[30px] max-[380px]:!min-w-[30px]",
                     "max-[380px]:!max-w-[30px] max-[380px]:!flex-[0_0_30px]",
-                    "focus-visible:outline-2 focus-visible:outline-[rgb(77_104_219_/_30%)]",
+                    "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
                   ].join(" ")}
                   aria-label="Transfer dana antar rekening"
@@ -898,17 +850,17 @@ export function AppLayout() {
                   className={[
                     "inline-flex h-10 min-h-10 shrink-0 items-center justify-center",
                     "gap-[9px] whitespace-nowrap rounded-[10px]",
-                    "border border-[#293aab] bg-[#3448bd] px-[14px]",
-                    "text-[12px] font-semibold text-white no-underline",
-                    "shadow-[0_2px_5px_rgb(52_72_189_/_13%)]",
-                    "hover:bg-[#293da9] hover:text-white",
+                    "border border-[#baff29] bg-[#baff29] px-[14px]",
+                    "text-[12px] font-semibold text-[#002a54] no-underline",
+                    "shadow-[0_2px_10px_rgb(186_255_41_/_14%)]",
+                    "hover:border-[#d0ff68] hover:bg-[#d0ff68] hover:text-[#002a54]",
                     "max-[600px]:!h-[38px] max-[600px]:!min-h-[38px]",
                     "max-[600px]:!w-9 max-[600px]:!min-w-9 max-[600px]:!max-w-9",
                     "max-[600px]:!flex-[0_0_36px] max-[600px]:!gap-0 max-[600px]:!p-0",
                     "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
                     "max-[380px]:!w-[30px] max-[380px]:!min-w-[30px]",
                     "max-[380px]:!max-w-[30px] max-[380px]:!flex-[0_0_30px]",
-                    "focus-visible:outline-2 focus-visible:outline-[rgb(77_104_219_/_30%)]",
+                    "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
                   ].join(" ")}
                   aria-label="Tambah transaksi baru"
@@ -929,20 +881,20 @@ export function AppLayout() {
               </div>
             )}
 
-            <div className="layout-account-actions inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2">
+            <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-1 max-[380px]:gap-[3px]">
               {/* Dark mode placeholder */}
               <button
                 type="button"
                 className={[
                   "inline-flex min-h-[38px] items-center justify-center gap-2",
-                  "whitespace-nowrap rounded-[9px] border border-[#edf0eb]",
-                  "bg-white px-[11px] text-[11px] font-medium text-[#657064]",
+                  "whitespace-nowrap rounded-[9px] border border-[#293440]",
+                  "bg-[#11161d] px-[11px] text-[11px] font-medium text-[#b0c1d0]",
                   "cursor-not-allowed opacity-75",
                   "max-[820px]:!h-[38px] max-[820px]:!min-h-[38px]",
                   "max-[820px]:!w-[38px] max-[820px]:!min-w-[38px]",
                   "max-[820px]:!p-0",
                   "max-[820px]:[&>span]:hidden",
-                  "focus-visible:outline-2 focus-visible:outline-[rgb(166_216_45_/_45%)]",
+                  "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                   "focus-visible:outline-offset-[3px]",
                 ].join(" ")}
                 disabled
@@ -952,11 +904,11 @@ export function AppLayout() {
                 <Moon
                   size={19}
                   strokeWidth={1.8}
-                  className="shrink-0 text-[#89957b]"
+                  className="shrink-0 text-[#baff29]"
                   aria-hidden="true"
                 />
                 <span>Dark mode</span>
-                <span className="rounded-[5px] bg-[#f2f4ed] px-[5px] py-[3px] text-[8px] font-bold uppercase tracking-[0.02em] text-[#8a9580]">
+                <span className="rounded-[5px] bg-[#002a54] px-[5px] py-[3px] text-[8px] font-bold uppercase tracking-[0.02em] text-[#9bb2c4]">
                   Soon
                 </span>
               </button>
@@ -971,7 +923,7 @@ export function AppLayout() {
                     "w-auto min-w-10 max-w-[220px] flex-row flex-nowrap",
                     "items-center justify-center gap-[7px]",
                     "rounded-none border-0 border-l border-solid",
-                    "border-l-[#e9edf2] bg-transparent py-0 pr-0 pl-[10px]",
+                    "border-l-[#31516b] bg-transparent py-0 pr-0 pl-[10px]",
                     "text-inherit no-underline",
                     "max-[900px]:!h-10 max-[900px]:!min-h-10",
                     "max-[900px]:!w-10 max-[900px]:!min-w-10",
@@ -986,11 +938,11 @@ export function AppLayout() {
                     "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
                     "max-[380px]:!w-8 max-[380px]:!min-w-8",
                     "max-[380px]:!max-w-8 max-[380px]:!flex-[0_0_32px]",
-                    "hover:[&_.layout-topbar-profile-copy_strong]:text-[#4055c2]",
-                    "focus-visible:outline-2 focus-visible:outline-[rgb(77_104_219_/_30%)]",
+                    "hover:[&_.layout-topbar-profile-copy_strong]:text-[#baff29]",
+                    "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
                     isActive
-                      ? "is-active [&_.layout-topbar-profile-copy_strong]:text-[#4055c2]"
+                      ? "is-active [&_.layout-topbar-profile-copy_strong]:text-[#baff29]"
                       : "",
                   ].join(" ")
                 }
@@ -1001,7 +953,7 @@ export function AppLayout() {
                   className={[
                     "layout-avatar layout-avatar-small grid h-[35px] w-[35px]",
                     "shrink-0 flex-[0_0_35px] place-items-center rounded-full",
-                    "bg-[#e9edff] text-[12px] font-bold text-[#4356b7]",
+                    "border border-[rgb(186_255_41_/_24%)] bg-[#0b3b64] text-[12px] font-bold text-[#baff29]",
                     "max-[600px]:!h-[30px] max-[600px]:!w-[30px]",
                     "max-[600px]:!min-w-[30px] max-[600px]:!flex-[0_0_30px]",
                     "max-[380px]:!h-[27px] max-[380px]:!w-[27px]",
@@ -1014,17 +966,17 @@ export function AppLayout() {
                 </div>
 
                 <div className="layout-topbar-profile-copy flex min-w-0 flex-col gap-[2px] overflow-hidden">
-                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold text-[#292e2b]">
+                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold text-[#fffffa]">
                     {displayName}
                   </strong>
-                  <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[8px] text-[#989da0]">
+                  <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[8px] text-[#9bb2c4]">
                     {user?.email || "Pengaturan akun"}
                   </span>
                 </div>
 
                 <ChevronDown
                   size={15}
-                  className="shrink-0 text-[#8a94a6]"
+                  className="shrink-0 text-[#91a9bc]"
                   aria-hidden="true"
                 />
               </NavLink>
