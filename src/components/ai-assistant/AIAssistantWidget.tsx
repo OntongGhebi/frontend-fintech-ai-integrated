@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useGSAP } from "@gsap/react";
 import {
   AlertCircle,
   Bot,
+  Check,
   ChevronDown,
   LoaderCircle,
   MessageCircle,
@@ -13,9 +15,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import gsap from "gsap";
 
 import { ApiRequestError, apiClient } from "../../lib/api-client";
 import "./AIAssistantWidget.css";
+
+gsap.registerPlugin(useGSAP);
 
 interface AIConversationSummary {
   id: string;
@@ -126,6 +131,7 @@ function formatMessageTime(value: string): string {
 
 export function AIAssistantWidget() {
   const [isOpen, setIsOpen] = useState(false);
+  const [isPanelRendered, setIsPanelRendered] = useState(false);
   const [hasLoadedConversations, setHasLoadedConversations] = useState(false);
 
   const [conversations, setConversations] = useState<AIConversationSummary[]>(
@@ -141,6 +147,7 @@ export function AIAssistantWidget() {
   const [error, setError] = useState("");
   const [lastProvider, setLastProvider] = useState("");
   const [lastModel, setLastModel] = useState("");
+  const [isConversationMenuOpen, setIsConversationMenuOpen] = useState(false);
 
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -149,14 +156,136 @@ export function AIAssistantWidget() {
   const [isDeletingConversation, setIsDeletingConversation] = useState(false);
 
   const panelRef = useRef<HTMLElement | null>(null);
+  const launcherButtonRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
+  const conversationPickerRef = useRef<HTMLDivElement | null>(null);
+  const conversationPickerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const conversationOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const requestSequenceRef = useRef(0);
 
   const activeConversation =
     conversations.find(
       (conversation) => conversation.id === activeConversationId,
     ) ?? null;
+
+  const closeAssistant = useCallback(() => {
+    setIsConversationMenuOpen(false);
+    setIsOpen(false);
+    launcherButtonRef.current?.focus();
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setIsPanelRendered(false);
+    }
+  }, []);
+
+  useGSAP(
+    () => {
+      const panel = panelRef.current;
+      if (!panel || !isPanelRendered) return;
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      if (!isOpen) {
+        gsap.to(panel, {
+          autoAlpha: 0,
+          y: 14,
+          scale: 0.97,
+          duration: 0.18,
+          ease: "power2.in",
+          onComplete: () => setIsPanelRendered(false),
+        });
+        return;
+      }
+
+      gsap.fromTo(
+        panel,
+        { autoAlpha: 0, y: 18, scale: 0.96, transformOrigin: "right bottom" },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.28,
+          ease: "power3.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+
+      const contentSections = panel.querySelectorAll(
+        ".ai-widget-header, .ai-widget-conversation-bar, .ai-widget-composer, .ai-widget-footer",
+      );
+      if (contentSections.length) {
+        gsap.fromTo(
+          contentSections,
+          { autoAlpha: 0, y: 8 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.22,
+            delay: 0.06,
+            stagger: 0.035,
+            ease: "power2.out",
+            clearProps: "opacity,visibility,transform",
+          },
+        );
+      }
+
+      const promptButtons = panel.querySelectorAll(".ai-widget-prompts > button");
+      if (promptButtons.length) {
+        gsap.fromTo(
+          promptButtons,
+          { autoAlpha: 0, y: 7 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.2,
+            delay: 0.14,
+            stagger: 0.035,
+            ease: "power2.out",
+            clearProps: "opacity,visibility,transform",
+          },
+        );
+      }
+    },
+    { dependencies: [isOpen, isPanelRendered], revertOnUpdate: true },
+  );
+
+  useGSAP(
+    () => {
+      if (
+        !isOpen ||
+        !messages.length ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      const messageElements =
+        messageListRef.current?.querySelectorAll(".ai-widget-message");
+      const latestMessage = messageElements?.[messageElements.length - 1];
+
+      if (latestMessage) {
+        gsap.fromTo(
+          latestMessage,
+          { autoAlpha: 0, y: 9 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.22,
+            ease: "power2.out",
+            clearProps: "opacity,visibility,transform",
+          },
+        );
+      }
+    },
+    {
+      dependencies: [isOpen, activeConversationId, messages.length],
+      scope: panelRef,
+      revertOnUpdate: true,
+    },
+  );
 
   const loadConversations = useCallback(async () => {
     setIsLoadingConversations(true);
@@ -200,7 +329,13 @@ export function AIAssistantWidget() {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsOpen(false);
+        if (isConversationMenuOpen) {
+          setIsConversationMenuOpen(false);
+          conversationPickerButtonRef.current?.focus();
+          return;
+        }
+
+        closeAssistant();
       }
     };
 
@@ -209,7 +344,28 @@ export function AIAssistantWidget() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen]);
+  }, [closeAssistant, isConversationMenuOpen, isOpen]);
+
+  useEffect(() => {
+    if (!isConversationMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !conversationPickerRef.current?.contains(event.target)
+      ) {
+        setIsConversationMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [isConversationMenuOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -445,28 +601,120 @@ export function AIAssistantWidget() {
     inputRef.current?.focus();
   }
 
+  function focusConversationOption(index: number) {
+    const optionCount = conversations.length + 1;
+    const boundedIndex = Math.max(0, Math.min(index, optionCount - 1));
+
+    conversationOptionRefs.current[boundedIndex]?.focus();
+  }
+
+  function handleConversationPickerKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+      return;
+    }
+
+    event.preventDefault();
+    setIsConversationMenuOpen(true);
+
+    const selectedIndex = conversations.findIndex(
+      (conversation) => conversation.id === activeConversationId,
+    );
+    const firstIndex = selectedIndex >= 0 ? selectedIndex + 1 : 0;
+    const targetIndex =
+      event.key === "ArrowDown"
+        ? firstIndex
+        : selectedIndex >= 0
+          ? selectedIndex + 1
+          : conversations.length;
+
+    window.requestAnimationFrame(() => focusConversationOption(targetIndex));
+  }
+
+  function handleConversationOptionKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusConversationOption(index + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusConversationOption(index - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusConversationOption(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusConversationOption(conversations.length);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setIsConversationMenuOpen(false);
+      conversationPickerButtonRef.current?.focus();
+    } else if (event.key === "Tab") {
+      setIsConversationMenuOpen(false);
+    }
+  }
+
+  function selectConversation(conversationId: string | null) {
+    setIsConversationMenuOpen(false);
+    setActiveConversationId(conversationId);
+
+    if (conversationId === activeConversationId) {
+      conversationPickerButtonRef.current?.focus();
+    }
+  }
+
   return (
     <>
       <button
         type="button"
-        className={`ai-widget-launcher${isOpen ? " is-open" : ""}`}
+        ref={launcherButtonRef}
+        className={[
+          "fixed right-[26px] bottom-[25px] z-[1200] inline-flex h-[62px] min-w-[62px]",
+          "items-center justify-center gap-[10px] rounded-full border border-[rgb(186_255_41_/_55%)]",
+          "bg-[#baff29] px-[19px] text-[#002a54] cursor-pointer",
+          "shadow-[0_12px_34px_rgb(0_0_0_/_32%)]",
+          "transition-[transform,box-shadow,background] duration-[180ms] ease-[ease]",
+          "hover:-translate-y-[3px] hover:bg-[#d0ff68] hover:shadow-[0_16px_38px_rgb(0_0_0_/_40%)]",
+          "focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_60%)]",
+          "focus-visible:outline-offset-[3px]",
+          "max-[600px]:right-4 max-[600px]:bottom-[17px]",
+          "max-[600px]:h-14 max-[600px]:min-w-14 max-[600px]:px-4",
+          "motion-reduce:transform-none motion-reduce:transition-none",
+          isOpen
+            ? "h-12 min-w-12 p-0 max-[600px]:!h-[46px] max-[600px]:!min-w-[46px] max-[600px]:!p-0"
+            : "",
+        ].join(" ")}
         aria-label={isOpen ? "Tutup AI Assistant" : "Buka AI Assistant"}
         aria-expanded={isOpen}
         aria-controls="ai-assistant-widget-panel"
         title="Tanya AI Assistant"
-        onClick={() => setIsOpen((current) => !current)}
+        onClick={() => {
+          if (isOpen) {
+            closeAssistant();
+          } else {
+            setIsPanelRendered(true);
+            setIsOpen(true);
+          }
+        }}
       >
-        {isOpen ? <X size={23} /> : <Sparkles size={24} />}
-        {!isOpen}
+        {isOpen ? (
+          <X size={23} aria-hidden="true" />
+        ) : (
+          <Sparkles size={24} aria-hidden="true" />
+        )}
       </button>
 
-      {isOpen && (
+      {isPanelRendered && (
         <section
           id="ai-assistant-widget-panel"
           ref={panelRef}
-          className="ai-widget-panel"
+          className={`ai-widget-panel ${isOpen ? "" : "pointer-events-none"}`}
           role="dialog"
           aria-modal="false"
+          aria-hidden={!isOpen}
           aria-labelledby="ai-widget-title"
         >
           <header className="ai-widget-header">
@@ -502,7 +750,7 @@ export function AIAssistantWidget() {
                 className="ai-widget-icon-button"
                 title="Tutup"
                 aria-label="Tutup AI Assistant"
-                onClick={() => setIsOpen(false)}
+                onClick={closeAssistant}
               >
                 <X size={18} />
               </button>
@@ -510,43 +758,182 @@ export function AIAssistantWidget() {
           </header>
 
           <div className="ai-widget-conversation-bar">
-            <label
-              className="ai-widget-sr-only"
-              htmlFor="ai-widget-conversation"
-            >
-              Pilih riwayat percakapan
-            </label>
-
             <MessageCircle size={15} aria-hidden="true" />
 
-            <select
-              id="ai-widget-conversation"
-              value={activeConversationId ?? ""}
-              onChange={(event) =>
-                setActiveConversationId(event.target.value || null)
-              }
-              disabled={isLoadingConversations || isSending}
+            <div
+              className="relative min-w-0 flex-[1_1_auto]"
+              ref={conversationPickerRef}
             >
-              <option value="">
-                {isLoadingConversations
-                  ? "Memuat percakapan..."
-                  : conversations.length
-                    ? "Pilih percakapan"
-                    : "Belum ada percakapan"}
-              </option>
+              <label
+                className="ai-widget-sr-only"
+                htmlFor="ai-widget-conversation"
+              >
+                Pilih riwayat percakapan
+              </label>
 
-              {conversations.map((conversation) => (
-                <option key={conversation.id} value={conversation.id}>
-                  {getConversationTitle(conversation)}
-                </option>
-              ))}
-            </select>
+              <button
+                id="ai-widget-conversation"
+                ref={conversationPickerButtonRef}
+                type="button"
+                className={[
+                  "flex min-h-[34px] w-full min-w-0 items-center justify-between gap-2",
+                  "rounded-[9px] border border-[#293440] bg-[#171e27]",
+                  "px-[10px] py-[7px] font-[inherit] text-left text-[11px]",
+                  "font-semibold text-[#fffffa] cursor-pointer",
+                  "transition-[border-color,background] duration-[140ms]",
+                  "hover:border-[#526579] hover:bg-[#1d2732]",
+                  "disabled:cursor-not-allowed disabled:opacity-60",
+                  "motion-reduce:transition-none",
+                  isConversationMenuOpen
+                    ? "border-[#526579] bg-[#1d2732]"
+                    : "",
+                ].join(" ")}
+                aria-haspopup="listbox"
+                aria-expanded={isConversationMenuOpen}
+                aria-controls={
+                  isConversationMenuOpen
+                    ? "ai-widget-conversation-options"
+                    : undefined
+                }
+                aria-label={`Percakapan aktif: ${
+                  activeConversation
+                    ? getConversationTitle(activeConversation)
+                    : isLoadingConversations
+                      ? "Memuat percakapan"
+                      : conversations.length
+                        ? "Pilih percakapan"
+                        : "Belum ada percakapan"
+                }`}
+                disabled={isLoadingConversations || isSending}
+                onClick={() =>
+                  setIsConversationMenuOpen((isOpen) => !isOpen)
+                }
+                onKeyDown={handleConversationPickerKeyDown}
+              >
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                  {activeConversation
+                    ? getConversationTitle(activeConversation)
+                    : isLoadingConversations
+                      ? "Memuat percakapan..."
+                      : conversations.length
+                        ? "Pilih percakapan"
+                        : "Belum ada percakapan"}
+                </span>
+                <ChevronDown
+                  className={[
+                    "shrink-0 text-[#91a9bc] transition-transform duration-[140ms]",
+                    isConversationMenuOpen ? "rotate-180" : "",
+                    "motion-reduce:transition-none",
+                  ].join(" ")}
+                  size={15}
+                  aria-hidden="true"
+                />
+              </button>
 
-            <ChevronDown
-              className="ai-widget-select-chevron"
-              size={15}
-              aria-hidden="true"
-            />
+              {isConversationMenuOpen && (
+                <div
+                  id="ai-widget-conversation-options"
+                  className={[
+                    "absolute top-[calc(100%+6px)] right-0 left-0 z-[5]",
+                    "flex max-h-[260px] flex-col gap-[3px]",
+                    "overflow-y-auto rounded-[11px] border border-[#293440]",
+                    "bg-[#11161d] p-[5px]",
+                    "shadow-[0_18px_42px_rgb(0_0_0_/_48%),0_4px_12px_rgb(0_0_0_/_24%)]",
+                    "[scrollbar-color:#526579_#11161d] [scrollbar-width:thin]",
+                  ].join(" ")}
+                  role="listbox"
+                  aria-label="Riwayat percakapan"
+                >
+                  <button
+                    ref={(element) => {
+                      conversationOptionRefs.current[0] = element;
+                    }}
+                    type="button"
+                    className={[
+                      "flex min-h-9 min-w-0 items-center justify-between gap-[10px]",
+                      "rounded-[7px] border border-transparent bg-transparent",
+                      "px-[9px] py-2 text-left font-[inherit] text-[11px]",
+                      "text-[#b0c1d0] cursor-pointer",
+                      "transition-[border-color,background,color] duration-[120ms]",
+                      "hover:border-[rgb(186_255_41_/_20%)]",
+                      "hover:bg-[rgb(186_255_41_/_8%)] hover:text-[#fffffa]",
+                      "focus-visible:outline-2 focus-visible:outline-[#baff29]",
+                      "focus-visible:outline-offset-[-2px]",
+                      "motion-reduce:transition-none",
+                      !activeConversationId
+                        ? "border-[rgb(186_255_41_/_20%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]"
+                        : "",
+                    ].join(" ")}
+                    role="option"
+                    aria-selected={!activeConversationId}
+                    onClick={() => selectConversation(null)}
+                    onKeyDown={(event) =>
+                      handleConversationOptionKeyDown(event, 0)
+                    }
+                  >
+                    <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                      {isLoadingConversations
+                        ? "Memuat percakapan..."
+                        : conversations.length
+                          ? "Pilih percakapan"
+                          : "Belum ada percakapan"}
+                    </span>
+                    {!activeConversationId && (
+                      <Check size={15} className="shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+
+                  {conversations.map((conversation, index) => {
+                    const isSelected =
+                      conversation.id === activeConversationId;
+
+                    return (
+                      <button
+                        key={conversation.id}
+                        ref={(element) => {
+                          conversationOptionRefs.current[index + 1] = element;
+                        }}
+                        type="button"
+                        className={[
+                          "flex min-h-9 min-w-0 items-center justify-between gap-[10px]",
+                          "rounded-[7px] border border-transparent bg-transparent",
+                          "px-[9px] py-2 text-left font-[inherit] text-[11px]",
+                          "text-[#b0c1d0] cursor-pointer",
+                          "transition-[border-color,background,color] duration-[120ms]",
+                          "hover:border-[rgb(186_255_41_/_20%)]",
+                          "hover:bg-[rgb(186_255_41_/_8%)] hover:text-[#fffffa]",
+                          "focus-visible:outline-2 focus-visible:outline-[#baff29]",
+                          "focus-visible:outline-offset-[-2px]",
+                          "motion-reduce:transition-none",
+                          isSelected
+                            ? "border-[rgb(186_255_41_/_20%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]"
+                            : "",
+                        ].join(" ")}
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() =>
+                          selectConversation(conversation.id)
+                        }
+                        onKeyDown={(event) =>
+                          handleConversationOptionKeyDown(event, index + 1)
+                        }
+                      >
+                        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                          {getConversationTitle(conversation)}
+                        </span>
+                        {isSelected && (
+                          <Check
+                            size={15}
+                            className="shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {activeConversation && (
               <button
