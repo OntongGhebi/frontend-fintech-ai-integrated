@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   KeyRound,
   LoaderCircle,
-  MonitorSmartphone,
   Save,
   Settings2,
   ShieldCheck,
@@ -21,9 +29,7 @@ import {
   usersApi,
   type UserPreferences,
   type UserProfile,
-  type UserSession,
 } from "../lib/users-api";
-import "./SettingsPage.css";
 
 type SettingsTab = "profile" | "preferences" | "security";
 
@@ -80,17 +86,269 @@ function formatDate(value: string | null | undefined): string {
   }).format(date);
 }
 
-function describeSession(session: UserSession): string {
-  const agent = session.userAgent?.trim();
+interface SettingsSelectOption {
+  value: string;
+  label: string;
+  description: string;
+}
 
-  if (!agent) return "Perangkat atau browser tidak diketahui";
-  if (/windows/i.test(agent)) return "Browser di Windows";
-  if (/android/i.test(agent)) return "Perangkat Android";
-  if (/iphone|ipad|ios/i.test(agent)) return "Perangkat Apple";
-  if (/macintosh|mac os/i.test(agent)) return "Browser di macOS";
-  if (/linux/i.test(agent)) return "Browser di Linux";
+interface SettingsSelectProps {
+  id: string;
+  label: string;
+  value: string;
+  options: SettingsSelectOption[];
+  onChange: (value: string) => void;
+}
 
-  return agent.length > 100 ? `${agent.slice(0, 97)}...` : agent;
+const TIMEZONE_OPTIONS: SettingsSelectOption[] = [
+  {
+    value: "Asia/Jakarta",
+    label: "Asia/Jakarta (WIB)",
+    description: "UTC+7 · Waktu Indonesia Barat",
+  },
+  {
+    value: "Asia/Makassar",
+    label: "Asia/Makassar (WITA)",
+    description: "UTC+8 · Waktu Indonesia Tengah",
+  },
+  {
+    value: "Asia/Jayapura",
+    label: "Asia/Jayapura (WIT)",
+    description: "UTC+9 · Waktu Indonesia Timur",
+  },
+  {
+    value: "UTC",
+    label: "UTC",
+    description: "Coordinated Universal Time",
+  },
+];
+
+const CURRENCY_OPTIONS: SettingsSelectOption[] = [
+  {
+    value: "IDR",
+    label: "Rupiah Indonesia (IDR)",
+    description: "Mata uang untuk transaksi keuangan",
+  },
+];
+
+const LOCALE_OPTIONS: SettingsSelectOption[] = [
+  {
+    value: "id-ID",
+    label: "Bahasa Indonesia",
+    description: "Indonesia · id-ID",
+  },
+  {
+    value: "en-US",
+    label: "English (United States)",
+    description: "United States · en-US",
+  },
+];
+
+function SettingsSelect({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: SettingsSelectProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listboxRef = useRef<HTMLDivElement | null>(null);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedOption = options[selectedIndex];
+  const listboxId = `${id}-options`;
+  const labelId = `${id}-label`;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    listboxRef.current?.focus();
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isOpen]);
+
+  function selectOption(index: number) {
+    const option = options[index];
+    if (!option) return;
+
+    onChange(option.value);
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp" ||
+      event.key === "Home" ||
+      event.key === "End" ||
+      event.key === "Enter" ||
+      event.key === " "
+    ) {
+      event.preventDefault();
+      setActiveIndex(
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? options.length - 1
+            : selectedIndex >= 0
+              ? selectedIndex
+              : 0,
+      );
+      setIsOpen(true);
+    }
+  }
+
+  function handleListboxKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((current) => (current + 1) % options.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex(
+        (current) => (current - 1 + options.length) % options.length,
+      );
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(options.length - 1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectOption(activeIndex);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    } else if (event.key === "Tab") {
+      setIsOpen(false);
+    }
+  }
+
+  return (
+    <div className="relative grid min-w-0 gap-2" ref={rootRef}>
+      <label
+        className="text-xs font-semibold text-[#d3dee7]"
+        id={labelId}
+        htmlFor={id}
+      >
+        {label}
+      </label>
+      <button
+        id={id}
+        type="button"
+        ref={triggerRef}
+        className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl border bg-[#080a0e] px-4 py-[10px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 ${
+          isOpen
+            ? "border-[#baff29] ring-2 ring-[rgb(186_255_41_/_10%)]"
+            : "border-[#293440] hover:border-[#526579]"
+        }`}
+        aria-labelledby={`${labelId} ${id}-value`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={listboxId}
+        onClick={() => {
+          if (isOpen) {
+            setIsOpen(false);
+          } else {
+            setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+            setIsOpen(true);
+          }
+        }}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className="grid min-w-0 gap-[3px]">
+          <span
+            id={`${id}-value`}
+            className="truncate text-[13px] font-semibold text-[#fffffa]"
+          >
+            {selectedOption?.label ?? "Pilih opsi"}
+          </span>
+          {selectedOption && (
+            <span className="truncate text-[10px] font-normal text-[#9bb2c4]">
+              {selectedOption.description}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={`shrink-0 text-[#9bb2c4] transition-transform duration-150 ${
+            isOpen ? "rotate-180 text-[#baff29]" : ""
+          }`}
+          size={17}
+          aria-hidden="true"
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          id={listboxId}
+          ref={listboxRef}
+          className="absolute top-[calc(100%+8px)] left-0 z-50 max-h-60 w-full overflow-y-auto rounded-xl border border-[#293440] bg-[#11161d] p-1.5 shadow-[0_16px_38px_rgb(0_0_0_/_48%)] outline-none"
+          role="listbox"
+          aria-labelledby={labelId}
+          aria-activedescendant={`${listboxId}-option-${activeIndex}`}
+          tabIndex={0}
+          onKeyDown={handleListboxKeyDown}
+        >
+          {options.map((option, index) => {
+            const isSelected = index === selectedIndex;
+            const isActive = index === activeIndex;
+
+            return (
+              <div
+                id={`${listboxId}-option-${index}`}
+                key={option.value}
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-[10px] transition-colors ${
+                  isActive ? "bg-[#1d2732]" : "hover:bg-[#1d2732]"
+                }`}
+                role="option"
+                aria-selected={isSelected}
+                onPointerEnter={() => setActiveIndex(index)}
+                onClick={() => selectOption(index)}
+              >
+                <span className="grid min-w-0 gap-[3px]">
+                  <span
+                    className={`truncate text-[13px] font-medium ${
+                      isSelected ? "text-[#baff29]" : "text-[#fffffa]"
+                    }`}
+                  >
+                    {option.label}
+                  </span>
+                  <span className="truncate text-[10px] text-[#9bb2c4]">
+                    {option.description}
+                  </span>
+                </span>
+                {isSelected && (
+                  <Check
+                    className="shrink-0 text-[#baff29]"
+                    size={16}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -101,14 +359,11 @@ export function SettingsPage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [preferences, setPreferences] =
     useState<UserPreferences>(DEFAULT_PREFERENCES);
-  const [sessions, setSessions] = useState<UserSession[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [busySessionId, setBusySessionId] = useState<string | null>(null);
-  const [revokingAll, setRevokingAll] = useState(false);
 
   const [notice, setNotice] = useState<Notice>(null);
   const [profileForm, setProfileForm] = useState({
@@ -129,12 +384,10 @@ export function SettingsPage() {
     setNotice(null);
 
     try {
-      const [loadedProfile, loadedPreferences, loadedSessions] =
-        await Promise.all([
-          usersApi.getProfile(),
-          usersApi.getPreferences(),
-          usersApi.getSessions(),
-        ]);
+      const [loadedProfile, loadedPreferences] = await Promise.all([
+        usersApi.getProfile(),
+        usersApi.getPreferences(),
+      ]);
 
       setProfile(loadedProfile);
       setProfileForm({
@@ -145,7 +398,6 @@ export function SettingsPage() {
         ...DEFAULT_PREFERENCES,
         ...loadedPreferences,
       });
-      setSessions(loadedSessions.filter((session) => !session.revokedAt));
     } catch (error) {
       setNotice({
         type: "error",
@@ -320,95 +572,29 @@ export function SettingsPage() {
     }
   }
 
-  async function handleRevokeSession(session: UserSession) {
-    const confirmed = window.confirm(
-      "Cabut sesi ini? Perangkat tersebut harus masuk kembali.",
-    );
-
-    if (!confirmed) return;
-
-    setBusySessionId(session.id);
-    setNotice(null);
-
-    try {
-      await usersApi.revokeSession(session.id);
-
-      setSessions((current) =>
-        current.filter((item) => item.id !== session.id),
-      );
-
-      setNotice({
-        type: "success",
-        message: "Sesi berhasil dicabut.",
-      });
-    } catch (error) {
-      setNotice({
-        type: "error",
-        message: errorMessage(error, "Sesi gagal dicabut."),
-      });
-    } finally {
-      setBusySessionId(null);
-    }
-  }
-
-  async function handleRevokeAllSessions() {
-    const confirmed = window.confirm(
-      "Cabut seluruh sesi aktif? Anda juga akan keluar dari perangkat ini dan harus masuk kembali.",
-    );
-
-    if (!confirmed) return;
-
-    setRevokingAll(true);
-    setNotice(null);
-
-    try {
-      await usersApi.revokeAllSessions();
-
-      clearAuthTokens();
-      window.dispatchEvent(new Event("auth:session-expired"));
-
-      navigate("/login", {
-        replace: true,
-        state: {
-          message: "Semua sesi telah dicabut. Silakan masuk kembali.",
-        },
-      });
-    } catch (error) {
-      setNotice({
-        type: "error",
-        message: errorMessage(error, "Semua sesi gagal dicabut."),
-      });
-    } finally {
-      setRevokingAll(false);
-    }
-  }
-
   return (
-    <div className="settings-page">
-      <section className="settings-intro">
-        <span className="eyebrow">PREFERENSI AKUN</span>
-        <h2>Pengaturan</h2>
-        <p>
-          Kelola informasi pribadi, preferensi aplikasi, dan keamanan akun Anda.
-        </p>
-      </section>
-
+    <div className="max-w-[1200px]">
       {notice && (
         <div
-          className={`settings-notice settings-notice-${notice.type}`}
+          className={`mb-5 flex items-start gap-[10px] rounded-xl border p-[13px_14px] text-[13px] leading-[1.6] ${
+            notice.type === "success"
+              ? "border-[#315d49] bg-[#11281d] text-[#a6e2bf]"
+              : "border-[#6b3438] bg-[#2b171a] text-[#ffb4b4]"
+          }`}
           role={notice.type === "error" ? "alert" : "status"}
           aria-live="polite"
         >
           {notice.type === "success" ? (
-            <CheckCircle2 size={18} />
+            <CheckCircle2 className="mt-px shrink-0" size={18} />
           ) : (
-            <AlertCircle size={18} />
+            <AlertCircle className="mt-px shrink-0" size={18} />
           )}
 
-          <span>{notice.message}</span>
+          <span className="min-w-0 flex-1">{notice.message}</span>
 
           <button
             type="button"
+            className="inline-flex cursor-pointer border-0 bg-transparent p-0 text-inherit"
             aria-label="Tutup pesan"
             onClick={() => setNotice(null)}
           >
@@ -417,83 +603,92 @@ export function SettingsPage() {
         </div>
       )}
 
-      <div className="settings-layout">
-        <nav className="settings-tabs" aria-label="Menu pengaturan">
+      <div className="grid grid-cols-[245px_minmax(0,1fr)] items-start gap-[22px] max-[900px]:grid-cols-1">
+        <nav
+          className="grid gap-[7px] rounded-2xl border border-[#293440] bg-[#11161d] p-[9px] shadow-[0_8px_24px_rgb(0_0_0_/_20%)] max-[900px]:grid-cols-3 max-[600px]:gap-1 max-[600px]:p-[6px]"
+          aria-label="Menu pengaturan"
+        >
           <button
             type="button"
-            className={
-              activeTab === "profile" ? "settings-tab active" : "settings-tab"
-            }
+            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
+              activeTab === "profile"
+                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
+                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
+            }`}
             aria-current={activeTab === "profile" ? "page" : undefined}
             onClick={() => setActiveTab("profile")}
           >
-            <UserRound size={18} />
-            <span>
-              <strong>Profil</strong>
-              <small>Informasi akun Anda</small>
-            </span>
+            <UserRound size={18} className="shrink-0" />
+            <strong className="text-[13px] font-semibold">Profil</strong>
           </button>
 
           <button
             type="button"
-            className={
+            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
               activeTab === "preferences"
-                ? "settings-tab active"
-                : "settings-tab"
-            }
+                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
+                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
+            }`}
             aria-current={activeTab === "preferences" ? "page" : undefined}
             onClick={() => setActiveTab("preferences")}
           >
-            <Settings2 size={18} />
-            <span>
-              <strong>Preferensi</strong>
-              <small>Format dan waktu</small>
-            </span>
+            <Settings2 size={18} className="shrink-0" />
+            <strong className="text-[13px] font-semibold">Preferensi</strong>
           </button>
 
           <button
             type="button"
-            className={
-              activeTab === "security" ? "settings-tab active" : "settings-tab"
-            }
+            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
+              activeTab === "security"
+                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
+                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
+            }`}
             aria-current={activeTab === "security" ? "page" : undefined}
             onClick={() => setActiveTab("security")}
           >
-            <ShieldCheck size={18} />
-            <span>
-              <strong>Keamanan</strong>
-              <small>Password dan sesi</small>
-            </span>
+            <ShieldCheck size={18} className="shrink-0" />
+            <strong className="text-[13px] font-semibold">Keamanan</strong>
           </button>
         </nav>
 
-        <div className="settings-panel">
+        <div className="min-w-0">
           {loading ? (
-            <div className="settings-loading" role="status">
-              <LoaderCircle className="settings-spinner" size={22} />
+            <div
+              className="flex min-h-[230px] items-center justify-center gap-[10px] rounded-2xl border border-[#293440] bg-[#11161d] text-[13px] text-[#9bb2c4]"
+              role="status"
+            >
+              <LoaderCircle
+                className="animate-spin motion-reduce:animate-none"
+                size={22}
+              />
               Memuat pengaturan akun…
             </div>
           ) : (
             <>
               {activeTab === "profile" && (
-                <section className="settings-card">
-                  <div className="settings-card-heading">
-                    <div className="settings-icon">
+                <section className="rounded-2xl border border-[#293440] bg-[#11161d] p-6 shadow-[0_8px_24px_rgb(0_0_0_/_20%)] max-[600px]:p-[18px]">
+                  <div className="mb-6 flex items-start gap-[13px]">
+                    <div className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl border border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]">
                       <UserRound size={20} />
                     </div>
-                    <div>
-                      <h3>Profil pengguna</h3>
-                      <p>Informasi dasar yang digunakan pada akun Anda.</p>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="mt-0.5 mb-[6px] text-base font-semibold tracking-[-0.25px] text-[#fffffa]">
+                        Profil pengguna
+                      </h3>
+                      <p className="m-0 text-xs leading-[1.7] text-[#9bb2c4]">
+                        Informasi dasar yang digunakan pada akun Anda.
+                      </p>
                     </div>
                   </div>
 
                   <form
-                    className="settings-form"
+                    className="grid gap-[18px]"
                     onSubmit={handleProfileSubmit}
                   >
-                    <label className="settings-field">
+                    <label className="grid min-w-0 gap-2 text-xs font-semibold text-[#d3dee7]">
                       <span>Nama lengkap</span>
                       <input
+                        className="min-h-[43px] w-full rounded-[9px] border border-[#293440] bg-[#080a0e] px-3 py-[10px] text-[13px] font-normal text-[#fffffa] outline-none focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)]"
                         value={profileForm.name}
                         onChange={(event) =>
                           setProfileForm((current) => ({
@@ -508,9 +703,10 @@ export function SettingsPage() {
                       />
                     </label>
 
-                    <label className="settings-field">
+                    <label className="grid min-w-0 gap-2 text-xs font-semibold text-[#d3dee7]">
                       <span>Email</span>
                       <input
+                        className="min-h-[43px] w-full rounded-[9px] border border-[#293440] bg-[#080a0e] px-3 py-[10px] text-[13px] font-normal text-[#fffffa] outline-none focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)]"
                         type="email"
                         value={profileForm.email}
                         onChange={(event) =>
@@ -523,34 +719,44 @@ export function SettingsPage() {
                         required
                         autoComplete="email"
                       />
-                      <small>
+                      <small className="text-[11px] leading-[1.6] font-normal text-[#9bb2c4]">
                         Perubahan email dapat memerlukan verifikasi ulang.
                         Periksa email Anda setelah menyimpan.
                       </small>
                     </label>
 
-                    <div className="settings-readonly-grid">
-                      <div>
-                        <span>Status email</span>
-                        <strong>
+                    <div className="grid grid-cols-3 gap-[10px] rounded-[11px] border border-[#293440] bg-[#0b1016] p-[15px] max-[600px]:grid-cols-1">
+                      <div className="grid min-w-0 gap-[7px]">
+                        <span className="text-[11px] text-[#9bb2c4]">
+                          Status email
+                        </span>
+                        <strong className="[overflow-wrap:anywhere] text-xs font-semibold text-[#fffffa]">
                           {profile?.emailVerifiedAt
                             ? "Terverifikasi"
                             : "Belum terverifikasi"}
                         </strong>
                       </div>
-                      <div>
-                        <span>Bergabung sejak</span>
-                        <strong>{formatDate(profile?.createdAt)}</strong>
+                      <div className="grid min-w-0 gap-[7px]">
+                        <span className="text-[11px] text-[#9bb2c4]">
+                          Bergabung sejak
+                        </span>
+                        <strong className="[overflow-wrap:anywhere] text-xs font-semibold text-[#fffffa]">
+                          {formatDate(profile?.createdAt)}
+                        </strong>
                       </div>
-                      <div>
-                        <span>Status akun</span>
-                        <strong>{profile?.status ?? "—"}</strong>
+                      <div className="grid min-w-0 gap-[7px]">
+                        <span className="text-[11px] text-[#9bb2c4]">
+                          Status akun
+                        </span>
+                        <strong className="[overflow-wrap:anywhere] text-xs font-semibold text-[#fffffa]">
+                          {profile?.status ?? "—"}
+                        </strong>
                       </div>
                     </div>
 
-                    <div className="settings-actions">
+                    <div className="flex justify-end pt-1">
                       <button
-                        className="settings-primary-button"
+                        className="inline-flex min-h-[39px] items-center justify-center gap-2 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] py-[9px] text-xs font-semibold text-[#002a54] transition-[opacity,background] duration-150 hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2"
                         type="submit"
                         disabled={savingProfile}
                       >
@@ -563,14 +769,16 @@ export function SettingsPage() {
               )}
 
               {activeTab === "preferences" && (
-                <section className="settings-card">
-                  <div className="settings-card-heading">
-                    <div className="settings-icon">
+                <section className="rounded-2xl border border-[#293440] bg-[#11161d] p-6 shadow-[0_8px_24px_rgb(0_0_0_/_20%)] max-[600px]:p-[18px]">
+                  <div className="mb-6 flex items-start gap-[13px]">
+                    <div className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl border border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]">
                       <Settings2 size={20} />
                     </div>
-                    <div>
-                      <h3>Preferensi aplikasi</h3>
-                      <p>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="mt-0.5 mb-[6px] text-base font-semibold tracking-[-0.25px] text-[#fffffa]">
+                        Preferensi aplikasi
+                      </h3>
+                      <p className="m-0 text-xs leading-[1.7] text-[#9bb2c4]">
                         Sesuaikan format lokal, zona waktu, dan hari pertama
                         dalam seminggu.
                       </p>
@@ -578,68 +786,53 @@ export function SettingsPage() {
                   </div>
 
                   <form
-                    className="settings-form"
+                    className="grid gap-[18px]"
                     onSubmit={handlePreferencesSubmit}
                   >
-                    <label className="settings-field">
-                      <span>Mata uang default</span>
-                      <select
-                        value={preferences.currency}
-                        onChange={(event) =>
-                          setPreferences((current) => ({
-                            ...current,
-                            currency: event.target.value,
-                          }))
-                        }
-                      >
-                        <option value="IDR">Rupiah Indonesia (IDR)</option>
-                      </select>
-                      <small>
-                        Versi saat ini menggunakan IDR untuk transaksi keuangan.
-                      </small>
-                    </label>
+                    <SettingsSelect
+                      id="settings-currency"
+                      label="Mata uang default"
+                      value={preferences.currency}
+                      options={CURRENCY_OPTIONS}
+                      onChange={(currency) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          currency,
+                        }))
+                      }
+                    />
 
-                    <label className="settings-field">
-                      <span>Zona waktu</span>
-                      <select
-                        value={preferences.timezone}
-                        onChange={(event) =>
-                          setPreferences((current) => ({
-                            ...current,
-                            timezone: event.target.value,
-                          }))
-                        }
-                      >
-                        <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
-                        <option value="Asia/Makassar">
-                          Asia/Makassar (WITA)
-                        </option>
-                        <option value="Asia/Jayapura">
-                          Asia/Jayapura (WIT)
-                        </option>
-                        <option value="UTC">UTC</option>
-                      </select>
-                    </label>
+                    <SettingsSelect
+                      id="settings-timezone"
+                      label="Zona waktu"
+                      value={preferences.timezone}
+                      options={TIMEZONE_OPTIONS}
+                      onChange={(timezone) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          timezone,
+                        }))
+                      }
+                    />
 
-                    <label className="settings-field">
-                      <span>Bahasa dan format lokal</span>
-                      <select
-                        value={preferences.locale}
-                        onChange={(event) =>
-                          setPreferences((current) => ({
-                            ...current,
-                            locale: event.target.value,
-                          }))
-                        }
-                      >
-                        <option value="id-ID">Bahasa Indonesia (id-ID)</option>
-                        <option value="en-US">English (United States)</option>
-                      </select>
-                    </label>
+                    <SettingsSelect
+                      id="settings-locale"
+                      label="Bahasa dan format lokal"
+                      value={preferences.locale}
+                      options={LOCALE_OPTIONS}
+                      onChange={(locale) =>
+                        setPreferences((current) => ({
+                          ...current,
+                          locale,
+                        }))
+                      }
+                    />
 
-                    <fieldset className="settings-field settings-weekdays">
-                      <legend>Hari pertama dalam seminggu</legend>
-                      <div className="settings-choice-grid">
+                    <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0 text-xs font-semibold text-[#d3dee7]">
+                      <legend className="mb-[9px] text-xs font-semibold">
+                        Hari pertama dalam seminggu
+                      </legend>
+                      <div className="flex flex-wrap gap-2">
                         {[
                           { value: 0, label: "Minggu" },
                           { value: 1, label: "Senin" },
@@ -651,13 +844,14 @@ export function SettingsPage() {
                         ].map((day) => (
                           <label
                             key={day.value}
-                            className={
+                            className={`inline-flex cursor-pointer items-center gap-[7px] rounded-[9px] border px-[13px] py-[10px] text-xs ${
                               preferences.weekStartsOn === day.value
-                                ? "settings-choice selected"
-                                : "settings-choice"
-                            }
+                                ? "border-[rgb(186_255_41_/_40%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
+                                : "border-[#293440] text-[#b0c1d0] hover:border-[#526579]"
+                            }`}
                           >
                             <input
+                              className="accent-[#baff29]"
                               type="radio"
                               name="weekStartsOn"
                               value={day.value}
@@ -675,9 +869,9 @@ export function SettingsPage() {
                       </div>
                     </fieldset>
 
-                    <div className="settings-actions">
+                    <div className="flex justify-end pt-1">
                       <button
-                        className="settings-primary-button"
+                        className="inline-flex min-h-[39px] items-center justify-center gap-2 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] py-[9px] text-xs font-semibold text-[#002a54] transition-[opacity,background] duration-150 hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2"
                         type="submit"
                         disabled={savingPreferences}
                       >
@@ -690,227 +884,163 @@ export function SettingsPage() {
               )}
 
               {activeTab === "security" && (
-                <div className="settings-security-stack">
-                  <section className="settings-card">
-                    <div className="settings-card-heading">
-                      <div className="settings-icon">
-                        <KeyRound size={20} />
-                      </div>
-                      <div>
-                        <h3>Ganti password</h3>
-                        <p>
-                          Setelah password berhasil diubah, backend mencabut
-                          seluruh sesi refresh token. Anda harus masuk kembali.
-                        </p>
-                      </div>
+                <section className="rounded-2xl border border-[#293440] bg-[#11161d] p-6 shadow-[0_8px_24px_rgb(0_0_0_/_20%)] max-[600px]:p-[18px]">
+                  <div className="mb-6 flex items-start gap-[13px]">
+                    <div className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl border border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]">
+                      <KeyRound size={20} />
                     </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="mt-0.5 mb-[6px] text-base font-semibold tracking-[-0.25px] text-[#fffffa]">
+                        Ganti password
+                      </h3>
+                      <p className="m-0 text-xs leading-[1.7] text-[#9bb2c4]">
+                        Setelah password berhasil diubah, backend mencabut
+                        seluruh sesi refresh token. Anda harus masuk kembali.
+                      </p>
+                    </div>
+                  </div>
 
-                    <form
-                      className="settings-form"
-                      onSubmit={handlePasswordSubmit}
-                    >
-                      <label className="settings-field">
-                        <span>Password saat ini</span>
-                        <div className="settings-password-control">
-                          <input
-                            type={showCurrentPassword ? "text" : "password"}
-                            value={passwordForm.currentPassword}
-                            onChange={(event) =>
-                              setPasswordForm((current) => ({
-                                ...current,
-                                currentPassword: event.target.value,
-                              }))
-                            }
-                            minLength={8}
-                            maxLength={128}
-                            autoComplete="current-password"
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="settings-password-toggle"
-                            onClick={() =>
-                              setShowCurrentPassword((visible) => !visible)
-                            }
-                            aria-label={
-                              showCurrentPassword
-                                ? "Sembunyikan password saat ini"
-                                : "Tampilkan password saat ini"
-                            }
-                            aria-pressed={showCurrentPassword}
-                          >
-                            {showCurrentPassword ? (
-                              <EyeOff size={18} />
-                            ) : (
-                              <Eye size={18} />
-                            )}
-                          </button>
-                        </div>
-                      </label>
-
-                      <label className="settings-field">
-                        <span>Password baru</span>
-                        <div className="settings-password-control">
-                          <input
-                            type={showNewPassword ? "text" : "password"}
-                            value={passwordForm.newPassword}
-                            onChange={(event) =>
-                              setPasswordForm((current) => ({
-                                ...current,
-                                newPassword: event.target.value,
-                              }))
-                            }
-                            minLength={8}
-                            maxLength={128}
-                            autoComplete="new-password"
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="settings-password-toggle"
-                            onClick={() =>
-                              setShowNewPassword((visible) => !visible)
-                            }
-                            aria-label={
-                              showNewPassword
-                                ? "Sembunyikan password baru"
-                                : "Tampilkan password baru"
-                            }
-                            aria-pressed={showNewPassword}
-                          >
-                            {showNewPassword ? (
-                              <EyeOff size={18} />
-                            ) : (
-                              <Eye size={18} />
-                            )}
-                          </button>
-                        </div>
-                        <small>
-                          Gunakan minimal 8 karakter dan maksimal 128 karakter.
-                        </small>
-                      </label>
-
-                      <label className="settings-field">
-                        <span>Konfirmasi password baru</span>
-                        <div className="settings-password-control">
-                          <input
-                            type={showConfirmPassword ? "text" : "password"}
-                            value={passwordForm.confirmPassword}
-                            onChange={(event) =>
-                              setPasswordForm((current) => ({
-                                ...current,
-                                confirmPassword: event.target.value,
-                              }))
-                            }
-                            minLength={8}
-                            maxLength={128}
-                            autoComplete="new-password"
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="settings-password-toggle"
-                            onClick={() =>
-                              setShowConfirmPassword((visible) => !visible)
-                            }
-                            aria-label={
-                              showConfirmPassword
-                                ? "Sembunyikan konfirmasi password"
-                                : "Tampilkan konfirmasi password"
-                            }
-                            aria-pressed={showConfirmPassword}
-                          >
-                            {showConfirmPassword ? (
-                              <EyeOff size={18} />
-                            ) : (
-                              <Eye size={18} />
-                            )}
-                          </button>
-                        </div>
-                      </label>
-
-                      <div className="settings-actions">
+                  <form
+                    className="grid gap-[18px]"
+                    onSubmit={handlePasswordSubmit}
+                  >
+                    <label className="grid min-w-0 gap-2 text-xs font-semibold text-[#d3dee7]">
+                      <span>Password saat ini</span>
+                      <div className="relative flex w-full items-center">
+                        <input
+                          className="min-h-[43px] w-full min-w-0 rounded-[9px] border border-[#293440] bg-[#080a0e] py-[10px] pr-12 pl-3 text-[13px] font-normal text-[#fffffa] outline-none focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)]"
+                          type={showCurrentPassword ? "text" : "password"}
+                          value={passwordForm.currentPassword}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              currentPassword: event.target.value,
+                            }))
+                          }
+                          minLength={8}
+                          maxLength={128}
+                          autoComplete="current-password"
+                          required
+                        />
                         <button
-                          className="settings-primary-button"
-                          type="submit"
-                          disabled={changingPassword}
+                          type="button"
+                          className="absolute right-[5px] grid h-[35px] w-[35px] place-items-center rounded-[7px] border-0 bg-transparent text-[#9bb2c4] cursor-pointer hover:bg-[#1d2732] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-1"
+                          onClick={() =>
+                            setShowCurrentPassword((visible) => !visible)
+                          }
+                          aria-label={
+                            showCurrentPassword
+                              ? "Sembunyikan password saat ini"
+                              : "Tampilkan password saat ini"
+                          }
+                          aria-pressed={showCurrentPassword}
                         >
-                          <KeyRound size={16} />
-                          {changingPassword
-                            ? "Mengubah password…"
-                            : "Ubah password"}
+                          {showCurrentPassword ? (
+                            <EyeOff size={18} />
+                          ) : (
+                            <Eye size={18} />
+                          )}
                         </button>
                       </div>
-                    </form>
-                  </section>
+                    </label>
 
-                  <section className="settings-card">
-                    <div className="settings-card-heading settings-sessions-heading">
-                      <div className="settings-icon">
-                        <MonitorSmartphone size={20} />
+                    <label className="grid min-w-0 gap-2 text-xs font-semibold text-[#d3dee7]">
+                      <span>Password baru</span>
+                      <div className="relative flex w-full items-center">
+                        <input
+                          className="min-h-[43px] w-full min-w-0 rounded-[9px] border border-[#293440] bg-[#080a0e] py-[10px] pr-12 pl-3 text-[13px] font-normal text-[#fffffa] outline-none focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)]"
+                          type={showNewPassword ? "text" : "password"}
+                          value={passwordForm.newPassword}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              newPassword: event.target.value,
+                            }))
+                          }
+                          minLength={8}
+                          maxLength={128}
+                          autoComplete="new-password"
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="absolute right-[5px] grid h-[35px] w-[35px] place-items-center rounded-[7px] border-0 bg-transparent text-[#9bb2c4] cursor-pointer hover:bg-[#1d2732] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-1"
+                          onClick={() =>
+                            setShowNewPassword((visible) => !visible)
+                          }
+                          aria-label={
+                            showNewPassword
+                              ? "Sembunyikan password baru"
+                              : "Tampilkan password baru"
+                          }
+                          aria-pressed={showNewPassword}
+                        >
+                          {showNewPassword ? (
+                            <EyeOff size={18} />
+                          ) : (
+                            <Eye size={18} />
+                          )}
+                        </button>
                       </div>
-                      <div>
-                        <h3>Sesi aktif</h3>
-                        <p>
-                          Cabut akses perangkat yang tidak lagi Anda gunakan.
-                        </p>
+                      <small className="text-[11px] leading-[1.6] font-normal text-[#9bb2c4]">
+                        Gunakan minimal 8 karakter.
+                      </small>
+                    </label>
+
+                    <label className="grid min-w-0 gap-2 text-xs font-semibold text-[#d3dee7]">
+                      <span>Konfirmasi password baru</span>
+                      <div className="relative flex w-full items-center">
+                        <input
+                          className="min-h-[43px] w-full min-w-0 rounded-[9px] border border-[#293440] bg-[#080a0e] py-[10px] pr-12 pl-3 text-[13px] font-normal text-[#fffffa] outline-none focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)]"
+                          type={showConfirmPassword ? "text" : "password"}
+                          value={passwordForm.confirmPassword}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              confirmPassword: event.target.value,
+                            }))
+                          }
+                          minLength={8}
+                          maxLength={128}
+                          autoComplete="new-password"
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="absolute right-[5px] grid h-[35px] w-[35px] place-items-center rounded-[7px] border-0 bg-transparent text-[#9bb2c4] cursor-pointer hover:bg-[#1d2732] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-1"
+                          onClick={() =>
+                            setShowConfirmPassword((visible) => !visible)
+                          }
+                          aria-label={
+                            showConfirmPassword
+                              ? "Sembunyikan konfirmasi password"
+                              : "Tampilkan konfirmasi password"
+                          }
+                          aria-pressed={showConfirmPassword}
+                        >
+                          {showConfirmPassword ? (
+                            <EyeOff size={18} />
+                          ) : (
+                            <Eye size={18} />
+                          )}
+                        </button>
                       </div>
+                    </label>
+
+                    <div className="flex justify-end pt-1">
                       <button
-                        className="settings-danger-button"
-                        type="button"
-                        onClick={() => void handleRevokeAllSessions()}
-                        disabled={revokingAll || sessions.length === 0}
+                        className="inline-flex min-h-[39px] items-center justify-center gap-2 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] py-[9px] text-xs font-semibold text-[#002a54] transition-[opacity,background] duration-150 hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2"
+                        type="submit"
+                        disabled={changingPassword}
                       >
-                        {revokingAll ? "Memproses…" : "Cabut semua"}
+                        <KeyRound size={16} />
+                        {changingPassword
+                          ? "Mengubah password…"
+                          : "Ubah password"}
                       </button>
                     </div>
-
-                    {sessions.length === 0 ? (
-                      <div className="settings-empty">
-                        Tidak ada sesi aktif yang ditemukan.
-                      </div>
-                    ) : (
-                      <div className="settings-session-list">
-                        {sessions.map((session) => (
-                          <article
-                            className="settings-session"
-                            key={session.id}
-                          >
-                            <div className="settings-session-device">
-                              <MonitorSmartphone size={18} />
-                              <div>
-                                <strong>{describeSession(session)}</strong>
-                                <span>
-                                  {session.ipAddress ||
-                                    "Alamat IP tidak tersedia"}
-                                </span>
-                                <small>
-                                  Dibuat {formatDate(session.createdAt)}
-                                  {" · "}
-                                  Terakhir aktif{" "}
-                                  {formatDate(session.lastUsedAt)}
-                                  {" · "}
-                                  Berakhir {formatDate(session.expiresAt)}
-                                </small>
-                              </div>
-                            </div>
-
-                            <button
-                              className="settings-revoke-button"
-                              type="button"
-                              onClick={() => void handleRevokeSession(session)}
-                              disabled={busySessionId === session.id}
-                            >
-                              {busySessionId === session.id
-                                ? "Mencabut…"
-                                : "Cabut sesi"}
-                            </button>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                </div>
+                  </form>
+                </section>
               )}
             </>
           )}
