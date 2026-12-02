@@ -2,10 +2,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
+import { useGSAP } from "@gsap/react";
 import { Link, useNavigate } from "react-router-dom";
+import gsap from "gsap";
 import {
   ArrowDownUp,
   ArrowLeft,
@@ -14,9 +17,12 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { CustomSelect } from "../components/ui/CustomSelect";
+import { DateTimePicker } from "../components/ui/DateTimePicker";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ApiRequestError, apiClient } from "../lib/api-client";
-import "./TransferFormPage.css";
-import "./TransactionDetailPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 interface Account {
   id: string;
@@ -198,6 +204,9 @@ function getErrorMessage(error: unknown): string {
 export function TransferFormPage() {
   const navigate = useNavigate();
 
+  const pageRef = useRef<HTMLElement | null>(null);
+  const successCardRef = useRef<HTMLElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoadingAccounts, setIsLoadingAccounts] = useState(true);
   const [accountsError, setAccountsError] = useState("");
@@ -211,6 +220,60 @@ export function TransferFormPage() {
     useState(false);
   const [transferResult, setTransferResult] = useState<TransferResponse | null>(
     null,
+  );
+
+  useGSAP(
+    () => {
+      if (
+        isLoadingAccounts ||
+        hasPlayedEntranceRef.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      hasPlayedEntranceRef.current = true;
+      gsap.fromTo(
+        "[data-dashboard-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [isLoadingAccounts] },
+  );
+
+  useGSAP(
+    () => {
+      const successCard = successCardRef.current;
+
+      if (
+        !transferResult ||
+        !successCard ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      gsap.fromTo(
+        successCard,
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [Boolean(transferResult)] },
   );
 
   const [form, setForm] = useState<TransferFormValues>({
@@ -500,53 +563,53 @@ export function TransferFormPage() {
 
   if (transferResult) {
     return (
-      <section className="transfer-page">
-        <section className="transfer-success-card" aria-live="polite">
-          <div className="transfer-success-icon">
+      <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] text-[#fffffa]">
+        <section ref={successCardRef}  className="mx-auto grid w-full max-w-[640px] gap-[13px] rounded-[15px] border border-[#293440] bg-[#11161d] p-7 text-center shadow-none max-[650px]:rounded-xl max-[650px]:p-4" aria-live="polite">
+          <div className="mx-auto mb-[3px] grid h-[58px] w-[58px] place-items-center rounded-full border border-[rgb(186_255_41_/_25%)] bg-[rgb(186_255_41_/_9%)] text-[#baff29]">
             <CheckCircle2 size={32} aria-hidden="true" />
           </div>
 
-          <span className="transfer-eyebrow">TRANSFER BERHASIL</span>
-          <h2>Dana berhasil dipindahkan</h2>
+          <span className="text-[10px] font-bold tracking-[1.1px] text-[#baff29]">TRANSFER BERHASIL</span>
+          <h2 className="m-0 text-[22px] font-semibold tracking-[-0.6px] text-[#fffffa]">Dana berhasil dipindahkan</h2>
 
-          <div className="transfer-receipt">
-            <div className="transfer-receipt-row">
-              <span>Nominal transfer</span>
-              <strong>{formatCurrency(amount)}</strong>
+          <div className="my-2 grid rounded-[10px] border border-[#293440] bg-[#11161d] px-[14px] py-[10px] text-left">
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">Nominal transfer</span>
+              <AnimatedNumberValue className="max-w-[65%] text-right font-semibold text-[#fffffa] [overflow-wrap:anywhere]" value={amount} format={(value) => formatCurrency(value)} />
             </div>
-            <div className="transfer-receipt-row">
-              <span>Dari rekening</span>
-              <strong>{sourceAccount?.name ?? "Rekening sumber"}</strong>
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">Dari rekening</span>
+              <strong className="max-w-[65%] text-right font-semibold text-[#fffffa] [overflow-wrap:anywhere]">{sourceAccount?.name ?? "Rekening sumber"}</strong>
             </div>
-            <div className="transfer-receipt-row">
-              <span>Ke rekening</span>
-              <strong>{destinationAccount?.name ?? "Rekening tujuan"}</strong>
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">Ke rekening</span>
+              <strong className="max-w-[65%] text-right font-semibold text-[#fffffa] [overflow-wrap:anywhere]">{destinationAccount?.name ?? "Rekening tujuan"}</strong>
             </div>
-            <div className="transfer-receipt-row">
-              <span>Tanggal transfer</span>
-              <strong>{formatDateTime(form.transactionDate)}</strong>
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">Tanggal transfer</span>
+              <strong className="max-w-[65%] text-right font-semibold text-[#fffffa] [overflow-wrap:anywhere]">{formatDateTime(form.transactionDate)}</strong>
             </div>
-            <div className="transfer-receipt-row">
-              <span>ID grup transfer</span>
-              <code>{transferResult.transferGroupId}</code>
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">ID grup transfer</span>
+              <code className="max-w-[65%] text-right font-mono text-[9px] text-[#d3dee7] [overflow-wrap:anywhere]">{transferResult.transferGroupId}</code>
             </div>
-            <div className="transfer-receipt-row">
-              <span>Catatan transaksi</span>
-              <strong>{transferResult.transactions.length} transaksi</strong>
+            <div className="flex items-start justify-between gap-[15px] border-b border-[#293440] py-[10px] text-[10px] leading-[1.6] last:border-b-0">
+              <span className="shrink-0 text-[#b2c5d6]">Catatan transaksi</span>
+              <strong className="max-w-[65%] text-right font-semibold text-[#fffffa] [overflow-wrap:anywhere]">{transferResult.transactions.length} transaksi</strong>
             </div>
           </div>
 
-          <div className="transfer-success-actions">
+          <div className="mt-[3px] flex flex-wrap justify-center gap-[9px]">
             <button
               type="button"
-              className="transfer-primary-button"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] text-[11px] font-semibold leading-none text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
               onClick={() => navigate("/transactions", { replace: true })}
             >
               Lihat transaksi
             </button>
             <button
               type="button"
-              className="transfer-secondary-button"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#293440] bg-[#0b1016] px-[14px] text-[11px] font-semibold leading-none text-[#d3dee7] transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
               onClick={() => {
                 setForm((current) => ({
                   ...current,
@@ -568,30 +631,32 @@ export function TransferFormPage() {
   }
 
   return (
-    <section className="transfer-page">
+    <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] text-[#fffffa]">
       <Link
+        
         to="/transactions"
-        className="transaction-back-icon-button"
+        className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
         aria-label="Kembali ke daftar transaksi"
         title="Kembali ke daftar transaksi"
       >
         <ArrowLeft size={20} aria-hidden="true" />
       </Link>
 
-      <div className="transfer-content-grid">
-        <form className="transfer-form-card" onSubmit={handleSubmit} noValidate>
-          <div className="transfer-card-heading">
+      <div className="grid grid-cols-[minmax(0,1.45fr)_minmax(280px,0.85fr)] items-start gap-[18px] max-[900px]:grid-cols-1 max-[650px]:gap-[14px]">
+        <form data-dashboard-entrance className="grid min-w-0 gap-[18px] rounded-[15px] border border-[#293440] bg-[#11161d] p-[22px] shadow-none max-[650px]:gap-[15px] max-[650px]:rounded-xl max-[650px]:p-4" onSubmit={handleSubmit} noValidate>
+          <div  className="flex items-start justify-between gap-[14px] border-b border-[#293440] pb-[15px]">
             <div>
-              <h3>Detail transfer</h3>
-              <p>Lengkapi informasi pemindahan dana berikut.</p>
+              <h3 className="m-0 text-[15px] font-semibold tracking-[-0.25px] text-[#fffffa] max-[650px]:text-[13px]">Detail transfer</h3>
+              <p className="mt-[6px] mb-0 text-[11px] leading-[1.65] text-[#b2c5d6] max-[650px]:text-[10px]">Lengkapi informasi pemindahan dana berikut.</p>
             </div>
-            <span className="transfer-currency-badge">IDR</span>
+            <span className="rounded-[7px] border border-[#3b4a32] bg-[#1a2114] px-[9px] py-[6px] text-[10px] font-extrabold text-[#baff29]">IDR</span>
           </div>
 
           {accountsError && (
-            <div className="transfer-alert transfer-alert-error" role="alert">
-              <p>{accountsError}</p>
+            <div  className="flex flex-col items-start gap-[5px] rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[11px_12px] text-[10px] leading-[1.65] text-[#ffb4b4] [overflow-wrap:anywhere]" role="alert">
+              <p className="m-0">{accountsError}</p>
               <button
+                className="border-0 bg-transparent p-0 text-left text-[10px] font-semibold text-[#ffb4b4] underline focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                 type="button"
                 onClick={() => void loadAccounts()}
                 disabled={isLoadingAccounts}
@@ -602,10 +667,10 @@ export function TransferFormPage() {
           )}
 
           {submitError && (
-            <div className="transfer-alert transfer-alert-error" role="alert">
-              <p>{submitError}</p>
+            <div  className="flex flex-col items-start gap-[5px] rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[11px_12px] text-[10px] leading-[1.65] text-[#ffb4b4] [overflow-wrap:anywhere]" role="alert">
+              <p className="m-0">{submitError}</p>
               {isTransferOutcomeUncertain && (
-                <button type="button" onClick={() => navigate("/transactions")}>
+                <button className="border-0 bg-transparent p-0 text-left text-[10px] font-semibold text-[#ffb4b4] underline" type="button" onClick={() => navigate("/transactions")}>
                   Periksa daftar transaksi
                 </button>
               )}
@@ -613,47 +678,42 @@ export function TransferFormPage() {
           )}
 
           {isLoadingAccounts ? (
-            <div className="transfer-loading" role="status">
-              <span className="transfer-spinner" />
+            <div  className="flex min-h-[180px] items-center justify-center gap-[10px] text-[11px] text-[#b2c5d6]" role="status">
+              <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#293440] border-t-[#baff29] motion-reduce:animate-none" />
               <span>Memuat rekening aktif...</span>
             </div>
           ) : accounts.length < 2 ? (
-            <div className="transfer-empty-state">
+            <div  className="flex flex-col items-center gap-[11px] py-6 px-[10px] text-center text-[#baff29]">
               <Wallet size={28} aria-hidden="true" />
-              <strong>Belum cukup rekening untuk transfer</strong>
-              <p>
+              <strong className="text-[13px] font-semibold text-[#fffffa]">Belum cukup rekening untuk transfer</strong>
+              <p className="mb-[5px] mt-0 max-w-[360px] text-[10px] leading-[1.75] text-[#b2c5d6]">
                 Kamu membutuhkan setidaknya dua rekening aktif dengan mata uang
                 IDR untuk melakukan transfer.
               </p>
-              <Link to="/accounts" className="transfer-secondary-button">
+              <Link to="/accounts" className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#293440] bg-[#0b1016] px-[14px] text-[11px] font-semibold text-[#d3dee7] no-underline transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2">
                 Buka rekening
               </Link>
             </div>
           ) : (
             <>
-              <div className="transfer-account-selector">
-                <div className="transfer-field">
-                  <label htmlFor="sourceAccountId">Dari rekening</label>
-                  <select
+              <div  className="grid grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-end gap-[10px] max-[650px]:grid-cols-1">
+                <CustomSelect
                     id="sourceAccountId"
+                    label="Dari rekening"
                     value={form.sourceAccountId}
-                    onChange={(event) =>
-                      updateField("sourceAccountId", event.target.value)
-                    }
+                    onChange={(value) => updateField("sourceAccountId", value)}
+                    placeholder="Pilih rekening sumber"
                     required
-                  >
-                    <option value="">Pilih rekening sumber</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name} · {account.type}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    options={accounts.map((account) => ({
+                      value: account.id,
+                      label: account.name,
+                      description: `${account.type} · ${account.currency}`,
+                    }))}
+                  />
 
                 <button
                   type="button"
-                  className="transfer-swap-button"
+                  className="mb-[1px] grid h-[38px] w-[38px] place-items-center rounded-[10px] border border-[#293440] bg-[#0b1016] text-[#baff29] transition-[transform,background,border-color] hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:justify-self-center max-[650px]:rotate-90 max-[650px]:hover:rotate-[270deg]"
                   onClick={swapAccounts}
                   aria-label="Tukar rekening sumber dan tujuan"
                   title="Tukar rekening"
@@ -661,30 +721,27 @@ export function TransferFormPage() {
                   <ArrowDownUp size={18} aria-hidden="true" />
                 </button>
 
-                <div className="transfer-field">
-                  <label htmlFor="destinationAccountId">Ke rekening</label>
-                  <select
+                <CustomSelect
                     id="destinationAccountId"
+                    label="Ke rekening"
                     value={form.destinationAccountId}
-                    onChange={(event) =>
-                      updateField("destinationAccountId", event.target.value)
+                    onChange={(value) =>
+                      updateField("destinationAccountId", value)
                     }
+                    placeholder="Pilih rekening tujuan"
                     required
-                  >
-                    <option value="">Pilih rekening tujuan</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name} · {account.type}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    options={accounts.map((account) => ({
+                      value: account.id,
+                      label: account.name,
+                      description: `${account.type} · ${account.currency}`,
+                    }))}
+                  />
               </div>
 
               {/* Informasi saldo dipindahkan ke bawah baris dropdown agar
                   kedua field rekening selalu sejajar. */}
               <div
-                className="transfer-source-balance"
+                className="text-[11px] leading-[1.5] text-[#b2c5d6]"
                 aria-live="polite"
               >
                 {sourceAccount ? (
@@ -707,7 +764,7 @@ export function TransferFormPage() {
               </div>
 
               {sameAccount && (
-                <p className="transfer-field-error" role="alert">
+                <p className="m-0 text-[10px] leading-[1.6] text-[#ff9292]" role="alert">
                   Pilih dua rekening yang berbeda.
                 </p>
               )}
@@ -715,7 +772,7 @@ export function TransferFormPage() {
               {availableBalanceUnits !== null &&
                 availableBalanceUnits <= 0n && (
                   <div
-                    className="transfer-alert transfer-alert-error"
+                    className="rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[11px_12px] text-[10px] leading-[1.65] text-[#ffb4b4]"
                     role="alert"
                   >
                     Saldo rekening sumber tidak tersedia (Rp0 atau negatif).
@@ -727,7 +784,7 @@ export function TransferFormPage() {
                 amountUnits !== null &&
                 availableBalanceUnits !== null &&
                 amountUnits > availableBalanceUnits && (
-                  <p className="transfer-field-error" role="alert">
+                  <p className="m-0 text-[10px] leading-[1.6] text-[#ff9292]" role="alert">
                     Nominal transfer melebihi saldo tersedia sebesar{" "}
                     {formatCurrency(sourceBalance ?? "0")}.
                   </p>
@@ -735,11 +792,12 @@ export function TransferFormPage() {
 
               {sourceBalanceError && (
                 <div
-                  className="transfer-alert transfer-alert-error"
+                  className="flex flex-col items-start gap-[5px] rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[11px_12px] text-[10px] leading-[1.65] text-[#ffb4b4] [overflow-wrap:anywhere]"
                   role="alert"
                 >
-                  <p>{sourceBalanceError}</p>
+                  <p className="m-0">{sourceBalanceError}</p>
                   <button
+                    className="border-0 bg-transparent p-0 text-left text-[10px] font-semibold text-[#ffb4b4] underline"
                     type="button"
                     onClick={() =>
                       setSourceBalanceReloadKey((current) => current + 1)
@@ -750,11 +808,12 @@ export function TransferFormPage() {
                 </div>
               )}
 
-              <div className="transfer-field transfer-amount-field">
-                <label htmlFor="transferAmount">Nominal transfer</label>
-                <div className="transfer-amount-input">
-                  <span>Rp</span>
+              <div  className="grid min-w-0 gap-[7px]">
+                <label className="text-[11px] font-medium text-[#d2dfeb]" htmlFor="transferAmount">Nominal transfer</label>
+                <div className="flex min-w-0 items-center gap-[10px] rounded-[9px] border border-[#293440] bg-[#080a0e] px-[11px]">
+                  <span className="text-[17px] font-semibold text-[#b2c5d6]">Rp</span>
                   <input
+                    className="h-[41px] w-full min-w-0 border-0 bg-transparent text-[13px] text-[#fffffa] outline-none placeholder:text-[#66829b] focus-visible:outline-2 focus-visible:outline-[#baff29] [color-scheme:dark]"
                     id="transferAmount"
                     type="number"
                     inputMode="decimal"
@@ -770,37 +829,39 @@ export function TransferFormPage() {
                   />
                 </div>
                 {form.amount && !isAmountValid && (
-                  <p className="transfer-field-error">
+                  <p className="m-0 text-[10px] leading-[1.6] text-[#ff9292]">
                     Masukkan nominal positif, maksimal 4 angka desimal, dan
                     tidak melebihi batas nominal backend.
                   </p>
                 )}
               </div>
 
-              <div className="transfer-field">
-                <label htmlFor="transferDate">Tanggal dan waktu</label>
-                <input
+              <div  className="grid min-w-0 gap-[7px]">
+                <label className="text-[11px] font-medium text-[#d2dfeb]" htmlFor="transferDate">Tanggal dan waktu</label>
+                <DateTimePicker
                   id="transferDate"
                   type="datetime-local"
+                  ariaLabel="Tanggal dan waktu transfer"
+                  placeholder="Pilih tanggal dan waktu"
                   value={form.transactionDate}
-                  onChange={(event) =>
-                    updateField("transactionDate", event.target.value)
-                  }
+                  onChange={(value) => updateField("transactionDate", value)}
                   required
+                  className="w-full"
                 />
                 {!isDateValid && form.transactionDate && (
-                  <small className="transfer-field-error">
+                  <small className="text-[10px] text-[#ff9292]">
                     Masukkan tanggal dan waktu yang valid.
                   </small>
                 )}
-                <small>Zona waktu: Asia/Jakarta (UTC+07:00).</small>
+                <small className="text-[10px] leading-[1.65] text-[#91a0ad]">Zona waktu: Asia/Jakarta (UTC+07:00).</small>
               </div>
 
-              <div className="transfer-field">
-                <label htmlFor="transferDescription">
+              <div  className="grid min-w-0 gap-[7px]">
+                <label className="text-[11px] font-medium text-[#d2dfeb]" htmlFor="transferDescription">
                   Deskripsi <span>(opsional)</span>
                 </label>
                 <textarea
+                  className="w-full min-w-0 resize-y rounded-[9px] border border-[#293440] bg-[#080a0e] px-[11px] py-[10px] text-[11px] leading-[1.65] text-[#fffffa] outline-none placeholder:text-[#91a0ad] transition-[border-color,box-shadow] focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_10%)]"
                   id="transferDescription"
                   rows={3}
                   maxLength={500}
@@ -810,21 +871,21 @@ export function TransferFormPage() {
                     updateField("description", event.target.value)
                   }
                 />
-                <small>{form.description.length}/500 karakter</small>
+                <small className="text-[10px] text-[#91a0ad]">{form.description.length}/500 karakter</small>
               </div>
 
-              <div className="transfer-form-footer">
-                <Link to="/transactions" className="transfer-cancel-link">
+              <div  className="flex items-center justify-end gap-[10px] border-t border-[#293440] pt-[14px] max-[650px]:flex-col-reverse max-[650px]:items-stretch max-[650px]:gap-[7px]">
+                <Link to="/transactions" className="inline-flex min-h-10 items-center justify-center px-[13px] text-[11px] font-medium text-[#b2c5d6] no-underline transition-colors hover:text-[#fffffa] max-[650px]:w-full">
                   Batal
                 </Link>
                 <button
                   type="submit"
-                  className="transfer-primary-button"
+                  className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] text-[11px] font-semibold leading-none text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:w-full"
                   disabled={!canSubmit}
                 >
                   {isSubmitting ? (
                     <>
-                      <span className="transfer-button-spinner" />
+                      <span className="h-[14px] w-[14px] shrink-0 animate-spin rounded-full border-2 border-[rgb(0_42_84_/_35%)] border-t-[#002a54] motion-reduce:animate-none" />
                       Memproses transfer...
                     </>
                   ) : (
@@ -839,47 +900,49 @@ export function TransferFormPage() {
           )}
         </form>
 
-        <aside className="transfer-summary-card">
-          <div className="transfer-summary-icon" aria-hidden="true">
+        <aside data-dashboard-entrance className="sticky top-5 grid gap-[13px] rounded-[14px] border border-[#293440] bg-[#11161d] p-5 shadow-none max-[900px]:static">
+          <div className="grid h-9 w-9 place-items-center rounded-[9px] border border-[rgb(186_255_41_/_20%)] bg-[rgb(186_255_41_/_9%)] text-[#baff29]" aria-hidden="true">
             <Wallet size={20} />
           </div>
-          <h3>Ringkasan transfer</h3>
-          <p>Periksa kembali detail berikut sebelum melanjutkan.</p>
+          <h3 className="m-0 text-[14px] font-semibold text-[#fffffa]">Ringkasan transfer</h3>
+          <p className="mt-[-7px] mb-[1px] text-[11px] leading-[1.65] text-[#b2c5d6]">Periksa kembali detail berikut sebelum melanjutkan.</p>
 
-          <div className="transfer-summary-accounts">
-            <div className="transfer-summary-account">
-              <span className="transfer-summary-dot transfer-summary-dot-source" />
-              <div>
-                <small>DARI</small>
-                <strong>
+          <div className="grid gap-0 rounded-[10px] border border-[#293440] bg-[#11161d] px-3 py-[14px] max-[900px]:grid-cols-2 max-[900px]:items-center max-[900px]:gap-[10px] max-[650px]:grid-cols-1">
+            <div className="flex min-w-0 items-center gap-[9px]">
+              <span className="h-[9px] w-[9px] shrink-0 rounded-full bg-[#a5b8ff]" />
+              <div className="grid min-w-0 gap-1">
+                <small className="text-[9px] font-semibold tracking-[0.8px] text-[#91a0ad]">DARI</small>
+                <strong className="text-[11px] font-semibold text-[#d3dee7] [overflow-wrap:anywhere]">
                   {sourceAccount?.name || "Pilih rekening sumber"}
                 </strong>
               </div>
             </div>
-            <div className="transfer-summary-connector" aria-hidden="true" />
-            <div className="transfer-summary-account">
-              <span className="transfer-summary-dot transfer-summary-dot-destination" />
-              <div>
-                <small>KE</small>
-                <strong>
+            <div className="my-[6px] ml-1 h-5 border-l border-dashed border-[#66829b] max-[900px]:hidden" aria-hidden="true" />
+            <div className="flex min-w-0 items-center gap-[9px]">
+              <span className="h-[9px] w-[9px] shrink-0 rounded-full bg-[#baff29]" />
+              <div className="grid min-w-0 gap-1">
+                <small className="text-[9px] font-semibold tracking-[0.8px] text-[#91a0ad]">KE</small>
+                <strong className="text-[11px] font-semibold text-[#d3dee7] [overflow-wrap:anywhere]">
                   {destinationAccount?.name || "Pilih rekening tujuan"}
                 </strong>
               </div>
             </div>
           </div>
 
-          <div className="transfer-summary-amount">
-            <span>Total yang dipindahkan</span>
-            <strong>{formatCurrency(isAmountValid ? amount : 0)}</strong>
+          <div className="grid gap-[7px] border-b border-[#293440] py-3">
+            <span className="text-[10px] text-[#b2c5d6]">Total yang dipindahkan</span>
+            <strong className="text-[clamp(21px,2.2vw,27px)] font-semibold tracking-[-0.8px] text-[#baff29] [overflow-wrap:anywhere]">
+              <AnimatedNumberValue value={isAmountValid ? amount : 0} format={(value) => formatCurrency(value)} />
+            </strong>
           </div>
 
-          <div className="transfer-summary-meta">
-            <span>Mata uang</span>
-            <strong>IDR</strong>
+          <div className="flex items-start justify-between gap-[10px] text-[10px]">
+            <span className="text-[#b2c5d6]">Mata uang</span>
+            <strong className="text-right font-semibold text-[#d3dee7]">IDR</strong>
           </div>
-          <div className="transfer-summary-meta">
-            <span>Biaya transfer</span>
-            <strong>Belum ditetapkan</strong>
+          <div className="flex items-start justify-between gap-[10px] text-[10px]">
+            <span className="text-[#b2c5d6]">Biaya transfer</span>
+            <strong className="text-right font-semibold text-[#d3dee7]">Belum ditetapkan</strong>
           </div>
         </aside>
       </div>

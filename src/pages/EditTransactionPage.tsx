@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useGSAP } from "@gsap/react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import gsap from "gsap";
 import { ArrowLeft, CheckCircle2, LoaderCircle, Save } from "lucide-react";
 
+import { CustomSelect } from "../components/ui/CustomSelect";
+import { DateTimePicker } from "../components/ui/DateTimePicker";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ApiRequestError, apiClient } from "../lib/api-client";
-import {
-  InputField,
-  SelectField,
-  TextareaField,
-} from "../components/ui/FormControls";
-import "./EditTransactionPage.css";
-import "./TransactionFormPage.css";
-import "./TransactionDetailPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 type TransactionType = "INCOME" | "EXPENSE" | "TRANSFER";
 
@@ -138,6 +137,8 @@ export function EditTransactionPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
+  const pageRef = useRef<HTMLElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const saveLock = useRef(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -155,6 +156,33 @@ export function EditTransactionPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loadKey, setLoadKey] = useState(0);
+
+  useGSAP(
+    () => {
+      if (
+        isLoading ||
+        hasPlayedEntranceRef.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      hasPlayedEntranceRef.current = true;
+      gsap.fromTo(
+        "[data-dashboard-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [isLoading] },
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -389,17 +417,18 @@ export function EditTransactionPage() {
 
   if (isLoading) {
     return (
-      <section className="edit-transaction-page">
+      <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] pb-[30px] text-[#fffffa]">
         <Link
+          
           to={`/transactions/${id}`}
-          className="transaction-back-icon-button"
+          className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
           aria-label="Kembali ke daftar transaksi"
           title="Kembali ke daftar transaksi"
         >
           <ArrowLeft size={20} aria-hidden="true" />
         </Link>
-        <div className="edit-transaction-loading" role="status">
-          <LoaderCircle className="edit-transaction-spinner" size={22} />
+        <div  className="flex min-h-[220px] items-center justify-center gap-[10px] text-[11px] text-[#b2c5d6]" role="status">
+          <LoaderCircle className="shrink-0 animate-spin motion-reduce:animate-none" size={22} />
           <span>Memuat data transaksi...</span>
         </div>
       </section>
@@ -408,23 +437,24 @@ export function EditTransactionPage() {
 
   if (errorMessage && !transaction) {
     return (
-      <section className="edit-transaction-page">
+      <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] pb-[30px] text-[#fffffa]">
         <div
-          className="edit-transaction-alert edit-transaction-alert--error"
+          data-dashboard-entrance
+          className="rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[13px] text-[11px] leading-[1.65] text-[#ffb4b4]"
           role="alert"
         >
-          <strong>Transaksi tidak dapat dimuat</strong>
-          <p>{errorMessage}</p>
+          <strong className="text-[11px] font-semibold">Transaksi tidak dapat dimuat</strong>
+          <p className="mt-1 mb-0">{errorMessage}</p>
           <button
             type="button"
-            className="edit-transaction-button edit-transaction-button--secondary"
+            className="mt-3 inline-flex min-h-10 items-center justify-center rounded-[9px] border border-[#293440] bg-[#11161d] px-[14px] text-[11px] font-semibold text-[#d3dee7] transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
             onClick={() => setLoadKey((current) => current + 1)}
           >
             Coba lagi
           </button>
           <Link
             to={`/transactions/${id}`}
-            className="transaction-back-icon-button"
+            className="ml-3 inline-grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
             aria-label="Kembali ke daftar transaksi"
             title="Kembali ke daftar transaksi"
           >
@@ -441,18 +471,18 @@ export function EditTransactionPage() {
 
   if (transaction.type === "TRANSFER") {
     return (
-      <section className="edit-transaction-page">
+      <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] pb-[30px] text-[#fffffa]">
         <Link
           to={`/transactions/${transaction.id}`}
-          className="transaction-back-icon-button"
+          className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
           aria-label="Kembali ke daftar transaksi"
           title="Kembali ke daftar transaksi"
         >
           <ArrowLeft size={20} aria-hidden="true" />
         </Link>
-        <div className="edit-transaction-alert edit-transaction-alert--warning">
-          <strong>Transfer tidak dapat diedit melalui formulir ini</strong>
-          <p>
+        <div data-dashboard-entrance className="rounded-[9px] border border-[#6b5b32] bg-[#292312] p-[13px] text-[11px] leading-[1.65] text-[#f0d998]">
+          <strong className="text-[11px] font-semibold">Transfer tidak dapat diedit melalui formulir ini</strong>
+          <p className="mt-[5px] mb-0">
             Transfer memiliki dua catatan transaksi yang saling terhubung. Fitur
             pengubahan transfer perlu ditangani secara khusus agar kedua sisi
             tetap konsisten.
@@ -464,50 +494,55 @@ export function EditTransactionPage() {
 
   if (transaction.status !== "ACTIVE") {
     return (
-      <section className="edit-transaction-page">
+      <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] pb-[30px] text-[#fffffa]">
         <Link
           to={`/transactions/${transaction.id}`}
-          className="transaction-back-icon-button"
+          className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
           aria-label="Kembali ke daftar transaksi"
           title="Kembali ke daftar transaksi"
         >
           <ArrowLeft size={20} aria-hidden="true" />
         </Link>
-        <div className="edit-transaction-alert edit-transaction-alert--warning">
-          <strong>Transaksi sudah dibatalkan</strong>
-          <p>Transaksi yang dibatalkan tidak dapat diubah.</p>
+        <div data-dashboard-entrance className="rounded-[9px] border border-[#6b5b32] bg-[#292312] p-[13px] text-[11px] leading-[1.65] text-[#f0d998]">
+          <strong className="text-[11px] font-semibold">Transaksi sudah dibatalkan</strong>
+          <p className="mt-[5px] mb-0">Transaksi yang dibatalkan tidak dapat diubah.</p>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="edit-transaction-page">
+    <section ref={pageRef} className="min-h-full grid w-full min-w-0 gap-[9px] bg-[#080a0e] pb-[30px] text-[#fffffa]">
       <Link
         to={`/transactions/${transaction.id}`}
-        className="transaction-back-icon-button"
+        className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
         aria-label="Kembali ke daftar transaksi"
         title="Kembali ke daftar transaksi"
       >
         <ArrowLeft size={20} aria-hidden="true" />
       </Link>
 
-      <div className="edit-transaction-layout">
+      <div className="grid grid-cols-[minmax(0,1.45fr)_minmax(280px,0.85fr)] items-start gap-[18px] max-[900px]:grid-cols-1">
         <form
-          className="edit-transaction-card"
+          data-dashboard-entrance
+          className="grid min-w-0 gap-[18px] rounded-[14px] border border-[#293440] bg-[#11161d] p-[22px] shadow-none max-[650px]:gap-4 max-[650px]:rounded-xl max-[650px]:p-4"
           onSubmit={handleSubmit}
           noValidate
         >
-          <div className="edit-transaction-card-heading">
+          <div  className="flex items-start justify-between gap-[14px] border-b border-[#293440] pb-[15px] max-[650px]:gap-[9px]">
             <div>
-              <h2>Informasi transaksi</h2>
-              <p>
+              <h2 className="m-0 text-sm font-semibold tracking-[-0.25px] leading-[1.5] text-[#fffffa] max-[650px]:text-[13px]">Informasi transaksi</h2>
+              <p className="mt-[5px] mb-0 text-[11px] leading-[1.65] text-[#b2c5d6] max-[650px]:text-[10px]">
                 Jenis transaksi:{" "}
-                <strong>{getTypeLabel(transaction.type)}</strong>
+                <strong className="font-semibold text-[#d3dee7]">{getTypeLabel(transaction.type)}</strong>
               </p>
             </div>
             <span
-              className={`edit-transaction-type-badge edit-transaction-type-badge--${transaction.type.toLowerCase()}`}
+              className={`inline-flex min-h-[25px] shrink-0 items-center justify-center rounded-[7px] border px-[9px] text-[10px] font-semibold whitespace-nowrap max-[650px]:min-h-[23px] max-[650px]:px-[7px] max-[650px]:text-[9px] ${
+                transaction.type === "INCOME"
+                  ? "border-[rgb(186_255_41_/_30%)] bg-[rgb(186_255_41_/_9%)] text-[#baff29]"
+                  : "border-[#6b3438] bg-[#2b171a] text-[#ff9292]"
+              }`}
             >
               {getTypeLabel(transaction.type)}
             </span>
@@ -515,7 +550,7 @@ export function EditTransactionPage() {
 
           {errorMessage && (
             <div
-              className="edit-transaction-alert edit-transaction-alert--error"
+              className="rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-[12px_13px] text-[11px] leading-[1.65] text-[#ffb4b4]"
               role="alert"
             >
               {errorMessage}
@@ -524,7 +559,7 @@ export function EditTransactionPage() {
 
           {successMessage && (
             <div
-              className="edit-transaction-alert edit-transaction-alert--success"
+              className="flex items-center gap-[9px] rounded-[9px] border border-[rgb(186_255_41_/_25%)] bg-[rgb(186_255_41_/_8%)] p-[12px_13px] text-[11px] leading-[1.65] text-[#baff29]"
               role="status"
             >
               <CheckCircle2 size={18} />
@@ -532,38 +567,40 @@ export function EditTransactionPage() {
             </div>
           )}
 
-          <div className="edit-transaction-field">
-            <label htmlFor="edit-transaction-account">Rekening</label>
-            <SelectField
+          <div  className="grid min-w-0 gap-[7px]">
+            <CustomSelect
               id="edit-transaction-account"
+              label="Rekening"
               value={form.accountId}
-              onChange={(event) => updateField("accountId", event.target.value)}
+              onChange={(value) => updateField("accountId", value)}
               disabled={isSaving}
               required
-            >
-              <option value="">Pilih rekening</option>
-              {accounts
+              placeholder="Pilih rekening"
+              options={accounts
                 .filter(
                   (account) =>
                     account.isActive || account.id === transaction.accountId,
                 )
                 .map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                    {account.currency !== "IDR" ? ` (${account.currency})` : ""}
-                  </option>
+                  {
+                    value: account.id,
+                    label: account.name,
+                    description:
+                      account.currency !== "IDR" ? account.currency : undefined,
+                  }
                 ))}
-            </SelectField>
-            <small>
+            />
+            <small className="text-[10px] leading-[1.65] text-[#91a0ad]">
               Rekening tujuan harus aktif dan menggunakan mata uang IDR.
             </small>
           </div>
 
-          <div className="transaction-form-amount-panel">
-            <label htmlFor="edit-transaction-amount">Nominal transaksi</label>
-            <div className="transaction-form-amount-input">
-              <span>Rp</span>
-              <InputField
+          <div  className="grid gap-[9px] rounded-[11px] border border-[#293440] bg-[#11161d] p-[17px_18px]">
+            <label className="text-[11px] font-semibold text-[#d2dfeb]" htmlFor="edit-transaction-amount">Nominal transaksi</label>
+            <div className="flex min-w-0 items-center gap-[10px]">
+              <span className="shrink-0 text-[17px] font-semibold text-[#b2c5d6]">Rp</span>
+              <input
+                className="min-h-[42px] w-full min-w-0 border-0 bg-transparent px-0 py-[2px] text-[clamp(24px,3vw,31px)] font-semibold tracking-[-0.9px] text-[#fffffa] outline-none placeholder:text-[#66829b] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                 id="edit-transaction-amount"
                 name="amount"
                 type="number"
@@ -579,65 +616,66 @@ export function EditTransactionPage() {
                 aria-describedby="edit-transaction-amount-hint"
               />
             </div>
-            <small id="edit-transaction-amount-hint">
+            <small className="text-[10px] leading-[1.6] text-[#91a0ad]" id="edit-transaction-amount-hint">
               Gunakan angka tanpa pemisah ribuan. Contoh: 75000 atau 1250.50.
             </small>
             {form.amount.trim() &&
               /^\d+(\.\d{1,4})?$/.test(form.amount.trim()) &&
               Number(form.amount) > 0 && (
-                <div className="transaction-form-amount-preview">
-                  Pratinjau: <strong>{formatCurrency(form.amount)}</strong>
+                <div className="flex items-center justify-between gap-3 border-t border-[#293440] pt-[9px] text-[10px] text-[#b2c5d6]">
+                  Pratinjau: <AnimatedNumberValue className="text-[11px] font-semibold text-[#baff29]" value={Number(form.amount)} format={(value) => formatCurrency(value)} />
                 </div>
               )}
           </div>
 
-          <div className="edit-transaction-field">
-            <label htmlFor="edit-transaction-category">
-              Kategori <span>(opsional)</span>
-            </label>
-            <SelectField
+          <div  className="grid min-w-0 gap-[7px]">
+            <CustomSelect
               id="edit-transaction-category"
+              label="Kategori (opsional)"
               value={form.categoryId}
-              onChange={(event) =>
-                updateField("categoryId", event.target.value)
-              }
+              onChange={(value) => updateField("categoryId", value)}
               disabled={isSaving}
-            >
-              <option value={transaction.categoryId ?? ""}>
-                {transaction.categoryId
-                  ? "Pertahankan kategori saat ini"
-                  : "Tanpa kategori"}
-              </option>
-              {availableCategories
+              options={[
+                {
+                  value: transaction.categoryId ?? "",
+                  label: transaction.categoryId
+                    ? "Pertahankan kategori saat ini"
+                    : "Tanpa kategori",
+                },
+                ...availableCategories
                 .filter((category) => category.id !== transaction.categoryId)
                 .map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-            </SelectField>
+                  {
+                    value: category.id,
+                    label: category.name,
+                  }
+                )),
+              ]}
+            />
           </div>
 
-          <div className="edit-transaction-field">
-            <label htmlFor="edit-transaction-date">Tanggal dan waktu</label>
-            <InputField
+          <div  className="grid min-w-0 gap-[7px]">
+            <label className="text-[11px] font-medium leading-[1.5] text-[#d2dfeb]" htmlFor="edit-transaction-date">Tanggal dan waktu</label>
+            <DateTimePicker
               id="edit-transaction-date"
               type="datetime-local"
+              ariaLabel="Tanggal dan waktu transaksi"
+              placeholder="Pilih tanggal dan waktu"
               value={form.transactionDate}
-              onChange={(event) =>
-                updateField("transactionDate", event.target.value)
-              }
+              onChange={(value) => updateField("transactionDate", value)}
               disabled={isSaving}
               required
+              className="w-full"
             />
-            <small>Waktu transaksi menggunakan zona waktu Asia/Jakarta.</small>
+            <small className="text-[10px] leading-[1.65] text-[#91a0ad]">Waktu transaksi menggunakan zona waktu Asia/Jakarta.</small>
           </div>
 
-          <div className="edit-transaction-field">
-            <label htmlFor="edit-transaction-description">
+          <div  className="grid min-w-0 gap-[7px]">
+            <label className="text-[11px] font-medium leading-[1.5] text-[#d2dfeb]" htmlFor="edit-transaction-description">
               Deskripsi <span>(opsional)</span>
             </label>
-            <TextareaField
+            <textarea
+              className="box-border min-h-24 w-full min-w-0 resize-y rounded-[9px] border border-[#293440] bg-[#080a0e] px-[11px] py-[10px] text-[11px] leading-[1.65] text-[#fffffa] outline-none placeholder:text-[#91a0ad] transition-[border-color,box-shadow] focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_10%)] disabled:cursor-not-allowed disabled:opacity-60"
               id="edit-transaction-description"
               value={form.description}
               onChange={(event) =>
@@ -647,15 +685,15 @@ export function EditTransactionPage() {
               maxLength={500}
               rows={4}
             />
-            <div className="edit-transaction-character-count">
+            <div className="text-right text-[10px] text-[#91a0ad]">
               {form.description.length}/500 karakter
             </div>
           </div>
 
-          <div className="edit-transaction-form-actions">
+          <div  className="flex flex-wrap items-center justify-end gap-[9px] border-t border-[#293440] pt-[14px] max-[650px]:flex-col-reverse max-[650px]:items-stretch">
             <Link
               to={`/transactions/${transaction.id}`}
-              className="edit-transaction-button edit-transaction-button--secondary"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#293440] bg-[#11161d] px-[14px] text-[11px] font-semibold text-[#d3dee7] no-underline transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 max-[650px]:w-full"
               aria-disabled={isSaving}
               onClick={(event) => {
                 if (isSaving) event.preventDefault();
@@ -665,13 +703,13 @@ export function EditTransactionPage() {
             </Link>
             <button
               type="submit"
-              className="edit-transaction-button edit-transaction-button--primary"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] text-[11px] font-semibold text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 max-[650px]:w-full"
               disabled={isSaving || !selectedAccount}
             >
               {isSaving ? (
                 <>
                   <LoaderCircle
-                    className="edit-transaction-spinner"
+                    className="shrink-0 animate-spin motion-reduce:animate-none"
                     size={17}
                   />
                   Menyimpan...
@@ -686,21 +724,21 @@ export function EditTransactionPage() {
           </div>
         </form>
 
-        <aside className="edit-transaction-summary">
-          <span className="edit-transaction-summary-label">
+        <aside data-dashboard-entrance className="sticky top-5 grid gap-[13px] rounded-[14px] border border-[#293440] bg-[#11161d] p-5 shadow-none max-[900px]:static max-[650px]:gap-[11px] max-[650px]:rounded-xl max-[650px]:p-4">
+          <span className="text-[9px] font-bold tracking-[1.1px] text-[#baff29]">
             RINGKASAN PERUBAHAN
           </span>
-          <h2>{getTypeLabel(transaction.type)}</h2>
-          <strong className="edit-transaction-summary-amount">
-            {formatCurrency(form.amount || transaction.amount)}
+          <h2 className="m-0 text-[13px] font-semibold tracking-[-0.2px] text-[#d3dee7]">{getTypeLabel(transaction.type)}</h2>
+          <strong className="block [overflow-wrap:anywhere] text-[clamp(22px,2.3vw,28px)] font-semibold tracking-[-0.8px] text-[#baff29]">
+            <AnimatedNumberValue value={Number(form.amount || transaction.amount)} format={(value) => formatCurrency(value)} />
           </strong>
-          <div className="edit-transaction-summary-row">
-            <span>Rekening</span>
-            <strong>{selectedAccount?.name ?? "Pilih rekening"}</strong>
+          <div className="flex items-start justify-between gap-3 border-t border-[#293440] pt-[11px] text-[10px]">
+            <span className="shrink-0 text-[#b2c5d6]">Rekening</span>
+            <strong className="min-w-0 text-right text-[10px] font-semibold text-[#d3dee7] [overflow-wrap:anywhere]">{selectedAccount?.name ?? "Pilih rekening"}</strong>
           </div>
-          <div className="edit-transaction-summary-row">
-            <span>Kategori</span>
-            <strong>
+          <div className="flex items-start justify-between gap-3 border-t border-[#293440] pt-[11px] text-[10px]">
+            <span className="shrink-0 text-[#b2c5d6]">Kategori</span>
+            <strong className="min-w-0 text-right text-[10px] font-semibold text-[#d3dee7] [overflow-wrap:anywhere]">
               {availableCategories.find(
                 (category) => category.id === form.categoryId,
               )?.name ?? "Tidak dipilih"}

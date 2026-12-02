@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useGSAP } from "@gsap/react";
 import { ArrowLeft } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import gsap from "gsap";
 
+import { CustomSelect } from "../components/ui/CustomSelect";
+import { DateTimePicker } from "../components/ui/DateTimePicker";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ApiRequestError, apiClient } from "../lib/api-client";
-import {
-  InputField,
-  SelectField,
-  TextareaField,
-} from "../components/ui/FormControls";
-import "./TransactionFormPage.css";
-import "./TransactionDetailPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 type TransactionType = "INCOME" | "EXPENSE";
 
@@ -133,6 +133,8 @@ const INITIAL_FORM: TransactionFormValues = {
 export function TransactionFormPage() {
   const navigate = useNavigate();
 
+  const pageRef = useRef<HTMLElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
   const [form, setForm] = useState<TransactionFormValues>(INITIAL_FORM);
   const submitLock = useRef(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -142,6 +144,32 @@ export function TransactionFormPage() {
   const [loadError, setLoadError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [fieldError, setFieldError] = useState("");
+
+  useGSAP(
+    () => {
+      if (
+        hasPlayedEntranceRef.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      hasPlayedEntranceRef.current = true;
+      gsap.fromTo(
+        "[data-dashboard-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef },
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -313,12 +341,14 @@ export function TransactionFormPage() {
 
   return (
     <section
-      className="transaction-form-page"
+      ref={pageRef}
+      className="min-h-full grid gap-[9px] bg-[#080a0e] text-[#fffffa]"
       aria-label="Form tambah transaksi"
     >
       <Link
+        
         to="/transactions"
-        className="transaction-back-icon-button"
+        className="grid h-10 w-10 place-items-center rounded-full border border-[#293440] bg-[#11161d] text-[#baff29] transition-colors hover:border-[#536579] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
         aria-label="Kembali ke daftar transaksi"
         title="Kembali ke daftar transaksi"
       >
@@ -327,17 +357,18 @@ export function TransactionFormPage() {
 
       {loadError && (
         <div
-          className="transaction-form-alert transaction-form-alert--error"
+          
+          className="flex items-start justify-between gap-[13px] rounded-[9px] border border-[#6b3438] bg-[#2b171a] px-[14px] py-[13px] text-[11px] leading-[1.7] text-[#ffb4b4] max-[650px]:flex-col"
           role="alert"
         >
           <div>
-            <strong>Data form belum dapat dimuat</strong>
-            <p>{loadError}</p>
+            <strong className="text-[11px] font-semibold">Data form belum dapat dimuat</strong>
+            <p className="mt-1 mb-0 [overflow-wrap:anywhere]">{loadError}</p>
           </div>
 
           <button
             type="button"
-            className="transaction-form-button transaction-form-button--secondary"
+            className="inline-flex min-h-10 items-center justify-center rounded-[9px] border border-[#293440] bg-[#11161d] px-[14px] text-[11px] font-semibold text-[#d3dee7] transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
             onClick={() => window.location.reload()}
           >
             Muat ulang
@@ -345,44 +376,54 @@ export function TransactionFormPage() {
         </div>
       )}
 
-      <div className="transaction-form-layout">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5">
         <form
-          className="transaction-form-card"
+          data-dashboard-entrance
+          className="grid min-w-0 gap-[22px] rounded-[15px] border border-[#293440] bg-[#11161d] p-6 shadow-none max-[650px]:gap-4 max-[650px]:p-4"
           onSubmit={handleSubmit}
           noValidate
         >
-          <div className="transaction-form-card-heading">
+          <div  className="flex items-start justify-between gap-4">
             <div>
-              <h3>Informasi transaksi</h3>
-              <p>Isi detail transaksi dengan benar sebelum menyimpan.</p>
+              <h3 className="m-0 text-[15px] font-semibold tracking-[-0.3px] text-[#fffffa]">Informasi transaksi</h3>
+              <p className="mt-[7px] mb-0 text-[11px] leading-[1.7] text-[#b2c5d6]">Isi detail transaksi dengan benar sebelum menyimpan.</p>
             </div>
 
-            <span className="transaction-form-currency-badge">IDR</span>
+            <span className="rounded-[7px] border border-[#3b4a32] bg-[#1a2114] px-[9px] py-[6px] text-[10px] font-extrabold text-[#baff29]">IDR</span>
           </div>
 
           <fieldset
-            className="transaction-form-type-picker"
+            
+            className="grid grid-cols-2 gap-[11px] border-0 p-0 max-[560px]:grid-cols-1"
             disabled={isSubmitting}
           >
-            <legend>Tipe transaksi</legend>
+            <legend className="col-span-full mb-[11px] text-[11px] font-semibold text-[#d2dfeb]">Tipe transaksi</legend>
 
             <button
               type="button"
-              className={`transaction-type-option transaction-type-option--income${form.type === "INCOME" ? " is-selected" : ""}`}
+              className={`flex min-h-[76px] min-w-0 items-center gap-[10px] rounded-[11px] border p-[13px] text-left transition-colors disabled:cursor-not-allowed ${
+                form.type === "INCOME"
+                  ? "border-[rgb(186_255_41_/_55%)] bg-[rgb(186_255_41_/_8%)] shadow-[0_0_0_2px_rgb(186_255_41_/_7%)]"
+                  : "border-[#293440] bg-[#11161d] hover:border-[#66829b]"
+              }`}
               aria-pressed={form.type === "INCOME"}
               onClick={() => handleTypeChange("INCOME")}
             >
-              <span className="transaction-type-option-icon" aria-hidden="true">
+              <span className="grid h-[37px] w-[37px] shrink-0 place-items-center rounded-[10px] bg-[rgb(186_255_41_/_10%)] text-[19px] font-bold text-[#baff29]" aria-hidden="true">
                 ↗
               </span>
 
-              <span>
-                <strong>Pemasukan</strong>
-                <small>Uang masuk ke akun</small>
+              <span className="grid min-w-0 gap-[5px]">
+                <strong className="text-xs font-semibold text-[#fffffa]">Pemasukan</strong>
+                <small className="text-[9px] leading-[1.5] text-[#b2c5d6]">Uang masuk ke akun</small>
               </span>
 
               <span
-                className="transaction-type-option-check"
+                className={`ml-auto grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border text-[11px] font-extrabold ${
+                  form.type === "INCOME"
+                    ? "border-[#baff29] bg-[#baff29] text-[#002a54]"
+                    : "border-[#66829b] text-[#baff29]"
+                }`}
                 aria-hidden="true"
               >
                 {form.type === "INCOME" ? "✓" : ""}
@@ -391,21 +432,29 @@ export function TransactionFormPage() {
 
             <button
               type="button"
-              className={`transaction-type-option transaction-type-option--expense${form.type === "EXPENSE" ? " is-selected" : ""}`}
+              className={`flex min-h-[76px] min-w-0 items-center gap-[10px] rounded-[11px] border p-[13px] text-left transition-colors disabled:cursor-not-allowed ${
+                form.type === "EXPENSE"
+                  ? "border-[#9c4a4a] bg-[#2b171a] shadow-[0_0_0_2px_rgb(255_146_146_/_7%)]"
+                  : "border-[#293440] bg-[#11161d] hover:border-[#66829b]"
+              }`}
               aria-pressed={form.type === "EXPENSE"}
               onClick={() => handleTypeChange("EXPENSE")}
             >
-              <span className="transaction-type-option-icon" aria-hidden="true">
+              <span className="grid h-[37px] w-[37px] shrink-0 place-items-center rounded-[10px] bg-[#2b171a] text-[19px] font-bold text-[#ff9292]" aria-hidden="true">
                 ↘
               </span>
 
-              <span>
-                <strong>Pengeluaran</strong>
-                <small>Uang keluar dari akun</small>
+              <span className="grid min-w-0 gap-[5px]">
+                <strong className="text-xs font-semibold text-[#fffffa]">Pengeluaran</strong>
+                <small className="text-[9px] leading-[1.5] text-[#b2c5d6]">Uang keluar dari akun</small>
               </span>
 
               <span
-                className="transaction-type-option-check"
+                className={`ml-auto grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border text-[11px] font-extrabold ${
+                  form.type === "EXPENSE"
+                    ? "border-[#ff9292] bg-[#ff9292] text-[#2b171a]"
+                    : "border-[#66829b] text-[#ff9292]"
+                }`}
                 aria-hidden="true"
               >
                 {form.type === "EXPENSE" ? "✓" : ""}
@@ -413,13 +462,14 @@ export function TransactionFormPage() {
             </button>
           </fieldset>
 
-          <div className="transaction-form-amount-panel">
-            <label htmlFor="transaction-amount">Nominal transaksi</label>
+          <div  className="grid gap-[10px] rounded-xl border border-[#293440] bg-[#11161d] p-[19px]">
+            <label className="text-[11px] font-bold text-[#d2dfeb]" htmlFor="transaction-amount">Nominal transaksi</label>
 
-            <div className="transaction-form-amount-input">
-              <span>Rp</span>
+            <div className="flex items-center gap-[11px]">
+              <span className="text-[19px] font-bold text-[#b2c5d6]">Rp</span>
 
-              <InputField
+              <input
+                className="min-h-[42px] w-full min-w-0 rounded-none border-0 bg-transparent px-0 py-[2px] text-[clamp(25px,3vw,35px)] font-bold tracking-[-1.1px] text-[#fffffa] outline-none placeholder:text-[#66829b] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                 id="transaction-amount"
                 name="amount"
                 type="number"
@@ -436,115 +486,105 @@ export function TransactionFormPage() {
               />
             </div>
 
-            <small id="transaction-amount-hint">
+            <small className="text-[10px] leading-[1.6] text-[#91a0ad]" id="transaction-amount-hint">
               Gunakan angka tanpa pemisah ribuan. Contoh: 75000 atau 1250.50.
             </small>
 
             {form.amount.trim() &&
               /^\d+(\.\d{1,4})?$/.test(form.amount.trim()) &&
               Number(form.amount) > 0 && (
-                <div className="transaction-form-amount-preview">
-                  Pratinjau: <strong>{formatCurrency(form.amount)}</strong>
+                <div className="flex justify-between gap-3 border-t border-[#293440] pt-[9px] text-[10px] text-[#b2c5d6]">
+                  Pratinjau: <AnimatedNumberValue className="text-[11px] font-semibold text-[#baff29]" value={Number(form.amount)} format={(value) => formatCurrency(value)} />
                 </div>
               )}
           </div>
 
-          <div className="transaction-form-fields">
-            <div className="transaction-form-field">
-              <label htmlFor="transaction-account">
-                Akun <span aria-hidden="true">*</span>
-              </label>
-
-              <SelectField
+          <div  className="grid gap-[18px]">
+            <div className="grid min-w-0 gap-2">
+              <CustomSelect
                 id="transaction-account"
-                name="accountId"
+                label="Akun"
                 value={form.accountId}
-                onChange={(event) =>
-                  updateField("accountId", event.target.value)
+                onChange={(value) => updateField("accountId", value)}
+                placeholder={
+                  isLoadingOptions ? "Memuat akun..." : "Pilih akun"
                 }
                 disabled={
                   isLoadingOptions || isSubmitting || Boolean(loadError)
                 }
                 required
-              >
-                <option value="">
-                  {isLoadingOptions ? "Memuat akun..." : "Pilih akun"}
-                </option>
-
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} · {account.currency}
-                  </option>
-                ))}
-              </SelectField>
+                options={accounts.map((account) => ({
+                  value: account.id,
+                  label: account.name,
+                  description: `${account.type} · ${account.currency}`,
+                }))}
+              />
 
               {!isLoadingOptions && accounts.length === 0 && !loadError && (
-                <small className="transaction-form-field-note">
+                <small className="text-[10px] leading-[1.6] text-[#91a0ad]">
                   Belum ada akun IDR aktif. Buat atau aktifkan akun terlebih
                   dahulu.
                 </small>
               )}
             </div>
 
-            <div className="transaction-form-field">
-              <label htmlFor="transaction-category">Kategori</label>
-
-              <SelectField
+            <div className="grid min-w-0 gap-2">
+              <CustomSelect
                 id="transaction-category"
-                name="categoryId"
+                label="Kategori"
                 value={form.categoryId}
-                onChange={(event) =>
-                  updateField("categoryId", event.target.value)
-                }
+                onChange={(value) => updateField("categoryId", value)}
+                placeholder="Tanpa kategori"
                 disabled={
                   isLoadingOptions ||
                   isSubmitting ||
                   Boolean(loadError) ||
                   eligibleCategories.length === 0
                 }
-              >
-                <option value="">Tanpa kategori</option>
+                options={[
+                  { value: "", label: "Tanpa kategori" },
+                  ...eligibleCategories.map((category) => ({
+                    value: category.id,
+                    label: category.name,
+                  })),
+                ]}
+              />
 
-                {eligibleCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </SelectField>
-
-              <small className="transaction-form-field-note">
+              <small className="text-[10px] leading-[1.6] text-[#91a0ad]">
                 {eligibleCategories.length === 0
                   ? `Belum ada kategori ${form.type === "INCOME" ? "pemasukan" : "pengeluaran"} aktif. Kategori bisa ditambahkan nanti.`
                   : "Kategori mengikuti tipe transaksi yang dipilih."}
               </small>
             </div>
 
-            <div className="transaction-form-field">
-              <label htmlFor="transaction-date">
+            <div className="grid min-w-0 gap-2">
+              <label className="text-[11px] font-bold text-[#d2dfeb]" htmlFor="transaction-date">
                 Tanggal dan waktu <span aria-hidden="true">*</span>
               </label>
 
-              <InputField
+              <DateTimePicker
                 id="transaction-date"
                 name="transactionDate"
                 type="datetime-local"
+                ariaLabel="Tanggal dan waktu transaksi"
+                placeholder="Pilih tanggal dan waktu"
                 value={form.transactionDate}
-                onChange={(event) =>
-                  updateField("transactionDate", event.target.value)
-                }
+                onChange={(value) => updateField("transactionDate", value)}
                 disabled={isSubmitting}
                 required
+                className="w-full"
               />
 
-              <small className="transaction-form-field-note">
+              <small className="text-[10px] leading-[1.6] text-[#91a0ad]">
                 Zona waktu aplikasi: Asia/Jakarta (UTC+07:00).
               </small>
             </div>
 
-            <div className="transaction-form-field">
-              <label htmlFor="transaction-description">Deskripsi</label>
+            <div className="grid min-w-0 gap-2">
+              <label className="text-[11px] font-bold text-[#d2dfeb]" htmlFor="transaction-description">Deskripsi</label>
 
-              <TextareaField
+              <textarea
+                className="min-h-[100px] w-full min-w-0 resize-y rounded-[9px] border border-[#293440] bg-[#080a0e] px-3 py-[11px] text-xs leading-[1.7] text-[#fffffa] outline-none placeholder:text-[#91a0ad] transition-[border-color,box-shadow] focus:border-[#baff29] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_10%)] disabled:cursor-not-allowed disabled:opacity-60"
                 id="transaction-description"
                 name="description"
                 rows={4}
@@ -561,7 +601,7 @@ export function TransactionFormPage() {
                 disabled={isSubmitting}
               />
 
-              <div className="transaction-form-character-count">
+              <div className="text-right text-[10px] text-[#91a0ad]">
                 {form.description.length}/500 karakter
               </div>
             </div>
@@ -569,7 +609,8 @@ export function TransactionFormPage() {
 
           {fieldError && (
             <div
-              className="transaction-form-alert transaction-form-alert--error"
+              
+              className="rounded-[9px] border border-[#6b3438] bg-[#2b171a] px-[14px] py-[13px] text-[11px] leading-[1.7] text-[#ffb4b4]"
               role="alert"
             >
               {fieldError}
@@ -578,20 +619,21 @@ export function TransactionFormPage() {
 
           {submitError && (
             <div
-              className="transaction-form-alert transaction-form-alert--error"
+              
+              className="flex items-start justify-between gap-[13px] rounded-[9px] border border-[#6b3438] bg-[#2b171a] px-[14px] py-[13px] text-[11px] leading-[1.7] text-[#ffb4b4]"
               role="alert"
             >
               <div>
-                <strong>Transaksi gagal disimpan</strong>
-                <p>{submitError}</p>
+                <strong className="text-[11px] font-semibold">Transaksi gagal disimpan</strong>
+                <p className="mt-1 mb-0 [overflow-wrap:anywhere]">{submitError}</p>
               </div>
             </div>
           )}
 
-          <div className="transaction-form-actions">
+          <div  className="flex flex-wrap justify-end gap-[10px] border-t border-[#293440] pt-[14px] max-[650px]:flex-col-reverse">
             <Link
               to="/transactions"
-              className="transaction-form-button transaction-form-button--secondary"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-[9px] border border-[#293440] bg-[#11161d] px-[15px] py-[10px] text-[11px] font-bold text-[#d3dee7] no-underline transition-colors hover:border-[#66829b] hover:bg-[#1d2732] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:w-full"
               aria-disabled={isSubmitting}
               onClick={(event) => {
                 if (isSubmitting) event.preventDefault();
@@ -602,7 +644,7 @@ export function TransactionFormPage() {
 
             <button
               type="submit"
-              className="transaction-form-button transaction-form-button--primary"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[15px] py-[10px] text-[11px] font-bold text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:w-full"
               disabled={
                 isSubmitting ||
                 isLoadingOptions ||
@@ -613,7 +655,7 @@ export function TransactionFormPage() {
               {isSubmitting ? (
                 <>
                   <span
-                    className="transaction-form-spinner"
+                    className="h-[14px] w-[14px] animate-spin rounded-full border-2 border-[rgb(0_42_84_/_35%)] border-t-[#002a54] motion-reduce:animate-none"
                     aria-hidden="true"
                   />
                   Menyimpan...
