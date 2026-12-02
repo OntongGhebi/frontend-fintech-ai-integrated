@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useGSAP } from "@gsap/react";
 import {
@@ -21,6 +28,14 @@ import { ApiRequestError, apiClient } from "../../lib/api-client";
 import "./AIAssistantWidget.css";
 
 gsap.registerPlugin(useGSAP);
+
+export interface AIAssistantWidgetHandle {
+  open: () => void;
+}
+
+interface AIAssistantWidgetProps {
+  onMobileCloseFocus?: () => void;
+}
 
 interface AIConversationSummary {
   id: string;
@@ -129,7 +144,10 @@ function formatMessageTime(value: string): string {
   }).format(date);
 }
 
-export function AIAssistantWidget() {
+export const AIAssistantWidget = forwardRef<
+  AIAssistantWidgetHandle,
+  AIAssistantWidgetProps
+>(function AIAssistantWidget({ onMobileCloseFocus }, ref) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPanelRendered, setIsPanelRendered] = useState(false);
   const [hasLoadedConversations, setHasLoadedConversations] = useState(false);
@@ -169,15 +187,26 @@ export function AIAssistantWidget() {
       (conversation) => conversation.id === activeConversationId,
     ) ?? null;
 
+  const openAssistant = useCallback(() => {
+    setIsPanelRendered(true);
+    setIsOpen(true);
+  }, []);
+
+  useImperativeHandle(ref, () => ({ open: openAssistant }), [openAssistant]);
+
   const closeAssistant = useCallback(() => {
     setIsConversationMenuOpen(false);
     setIsOpen(false);
-    launcherButtonRef.current?.focus();
+    if (window.matchMedia("(max-width: 600px)").matches) {
+      onMobileCloseFocus?.();
+    } else {
+      launcherButtonRef.current?.focus();
+    }
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setIsPanelRendered(false);
     }
-  }, []);
+  }, [onMobileCloseFocus]);
 
   useGSAP(
     () => {
@@ -682,6 +711,7 @@ export function AIAssistantWidget() {
           "focus-visible:outline-offset-[3px]",
           "max-[600px]:right-4 max-[600px]:bottom-[17px]",
           "max-[600px]:h-14 max-[600px]:min-w-14 max-[600px]:px-4",
+          "max-[600px]:hidden",
           "motion-reduce:transform-none motion-reduce:transition-none",
           isOpen
             ? "h-12 min-w-12 p-0 max-[600px]:!h-[46px] max-[600px]:!min-w-[46px] max-[600px]:!p-0"
@@ -1117,4 +1147,4 @@ export function AIAssistantWidget() {
       )}
     </>
   );
-}
+});
