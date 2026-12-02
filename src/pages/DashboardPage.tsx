@@ -297,6 +297,7 @@ export function DashboardPage() {
   const pageRef = useRef<HTMLElement | null>(null);
   const periodControlRef = useRef<HTMLDivElement | null>(null);
   const moneyFlowPeriodRef = useRef<HTMLDivElement | null>(null);
+  const moneyFlowPlotRef = useRef<HTMLDivElement | null>(null);
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [previousOverview, setPreviousOverview] =
     useState<DashboardOverview | null>(null);
@@ -322,6 +323,14 @@ export function DashboardPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedPeriod, setSelectedPeriod] = useState<"6" | "12">("12");
   const [moneyFlowPeriodOpen, setMoneyFlowPeriodOpen] = useState(false);
+  const [moneyFlowTooltip, setMoneyFlowTooltip] = useState<{
+    itemKey: string;
+    left: number;
+    top: number;
+    anchorX: number;
+    anchorY: number;
+    width: number;
+  } | null>(null);
   const [granularCashFlow, setGranularCashFlow] =
     useState<DashboardCashFlowResponse | null>(null);
   const [granularCashFlowLoading, setGranularCashFlowLoading] = useState(false);
@@ -802,6 +811,76 @@ export function DashboardPage() {
       (item) => item.income > 0 || item.expense > 0 || item.space > 0,
     ) ||
     (isMonthlyRange && activeMonthlySpace > 0);
+
+  function showMoneyFlowTooltip(
+    itemKey: string,
+    anchorX: number,
+    anchorY: number,
+  ) {
+    const plot = moneyFlowPlotRef.current;
+    if (!plot) return;
+
+    const bounds = plot.getBoundingClientRect();
+    const width = Math.max(0, Math.min(220, bounds.width - 16));
+    const boundedAnchorX = Math.max(8, Math.min(anchorX, bounds.width - 8));
+    const leftCandidate = boundedAnchorX + 14;
+    const left =
+      leftCandidate + width <= bounds.width - 8
+        ? leftCandidate
+        : boundedAnchorX - width - 14;
+    const tooltipHeight = 132;
+    const topCandidate =
+      anchorY >= tooltipHeight + 12
+        ? anchorY - tooltipHeight - 12
+        : anchorY + 12;
+    const top = Math.max(
+      8,
+      Math.min(topCandidate, bounds.height - tooltipHeight - 8),
+    );
+
+    setMoneyFlowTooltip({
+      itemKey,
+      left: Math.max(8, Math.min(left, bounds.width - width - 8)),
+      top,
+      anchorX: boundedAnchorX,
+      anchorY,
+      width,
+    });
+  }
+
+  useGSAP(
+    () => {
+      if (
+        !moneyFlowTooltip ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      const tooltip = pageRef.current?.querySelector(
+        ".dashboard-money-flow-tooltip",
+      );
+      if (!tooltip) return;
+
+      gsap.fromTo(
+        tooltip,
+        { autoAlpha: 0, y: 5, scale: 0.97, transformOrigin: "left center" },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.16,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    {
+      scope: pageRef,
+      dependencies: [moneyFlowTooltip?.itemKey],
+      revertOnUpdate: true,
+    },
+  );
 
   useGSAP(
     () => {
@@ -1501,8 +1580,9 @@ export function DashboardPage() {
               </div>
 
               <div
+                ref={moneyFlowPlotRef}
                 className="dashboard-chart-plot relative h-[250px] w-full min-w-0 min-[1051px]:h-[280px] max-[760px]:h-[220px]"
-                role="img"
+                role="group"
                 aria-label={
                   isMonthlyRange
                     ? `Grafik pemasukan dan pengeluaran secara mingguan, dengan total alokasi anggaran bulanan ${formatCurrency(activeMonthlySpace, currency)} sebagai referensi.`
@@ -1528,7 +1608,7 @@ export function DashboardPage() {
                     gridTemplateColumns: `repeat(${Math.max(moneyFlowItems.length, 1)}, minmax(0, 1fr))`,
                   }}
                 >
-                  {moneyFlowItems.map((item) => {
+                  {moneyFlowItems.map((item, itemIndex) => {
                     const chartSeries = [
                       {
                         key: "income",
@@ -1541,20 +1621,71 @@ export function DashboardPage() {
                         className: "dashboard-chart-bar--expense",
                       },
                     ].sort((first, second) => second.value - first.value);
+                    const tallestSeriesValue = Math.max(
+                      item.income,
+                      item.expense,
+                      item.space,
+                    );
+                    const tallestSeriesHeight = Math.min(
+                      88,
+                      Math.max(
+                        0,
+                        (tallestSeriesValue / moneyFlowScaleMaximum) * 100,
+                      ),
+                    );
+                    const isTooltipVisible =
+                      moneyFlowTooltip?.itemKey === item.key;
 
                     return (
                       <div
-                        className="dashboard-chart-column flex h-full min-w-0 flex-col items-center justify-end gap-0"
+                        className="dashboard-chart-column focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 flex h-full min-w-0 flex-col items-center justify-end gap-0"
                         key={item.key}
+                        role="group"
+                        tabIndex={0}
+                        aria-label={`${item.title}. Pemasukan ${formatCurrency(item.income, currency)}; pengeluaran ${formatCurrency(item.expense, currency)}.`}
+                        aria-describedby={
+                          isTooltipVisible
+                            ? `dashboard-money-flow-tooltip-${itemIndex}`
+                            : undefined
+                        }
+                        onFocus={(event) => {
+                          const plot = moneyFlowPlotRef.current;
+                          if (!plot) return;
+
+                          const plotBounds = plot.getBoundingClientRect();
+                          const columnBounds =
+                            event.currentTarget.getBoundingClientRect();
+                          const barsHeight = plotBounds.height - 17;
+                          const anchorY =
+                            barsHeight -
+                            (barsHeight * tallestSeriesHeight) / 100;
+
+                          showMoneyFlowTooltip(
+                            item.key,
+                            columnBounds.left +
+                              columnBounds.width / 2 -
+                              plotBounds.left,
+                            anchorY,
+                          );
+                        }}
+                        onBlur={(event) => {
+                          if (
+                            !(event.relatedTarget instanceof Node) ||
+                            !event.currentTarget.contains(event.relatedTarget)
+                          ) {
+                            setMoneyFlowTooltip((current) =>
+                              current?.itemKey === item.key ? null : current,
+                            );
+                          }
+                        }}
+                        onPointerLeave={() => {
+                          setMoneyFlowTooltip((current) =>
+                            current?.itemKey === item.key ? null : current,
+                          );
+                        }}
                       >
                         <div
                           className="dashboard-chart-bars dashboard-chart-bars--overlapped relative isolate block h-[calc(100%-17px)] w-full min-w-0 overflow-visible"
-                          title={[
-                            item.title,
-                            `Pemasukan: ${formatCurrency(item.income, currency)}`,
-                            `Pengeluaran: ${formatCurrency(item.expense, currency)}`,
-                            `Alokasi anggaran bulanan: ${formatCurrency(item.space, currency)}`,
-                          ].join(" — ")}
                         >
                           {item.space > 0 && (
                             <div
@@ -1574,6 +1705,22 @@ export function DashboardPage() {
                                 height: `${Math.min(88, Math.max(0, (series.value / moneyFlowScaleMaximum) * 100))}%`,
                                 zIndex: index + 2,
                               }}
+                              onPointerEnter={(event) => {
+                                const plot = moneyFlowPlotRef.current;
+                                if (!plot) return;
+
+                                const plotBounds = plot.getBoundingClientRect();
+                                const barBounds =
+                                  event.currentTarget.getBoundingClientRect();
+
+                                showMoneyFlowTooltip(
+                                  item.key,
+                                  barBounds.left +
+                                    barBounds.width / 2 -
+                                    plotBounds.left,
+                                  barBounds.top - plotBounds.top,
+                                );
+                              }}
                               aria-hidden="true"
                             />
                           ))}
@@ -1585,6 +1732,67 @@ export function DashboardPage() {
                     );
                   })}
                 </div>
+
+                {moneyFlowTooltip && (
+                  <>
+                    <span
+                      className="pointer-events-none absolute z-[19] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#2f6fa8] bg-[#080a0e] shadow-[0_0_0_3px_rgb(47_111_168_/_18%)]"
+                      style={{
+                        left: moneyFlowTooltip.anchorX,
+                        top: moneyFlowTooltip.anchorY,
+                      }}
+                      aria-hidden="true"
+                    />
+                    {moneyFlowItems.map((item, itemIndex) =>
+                      item.key === moneyFlowTooltip.itemKey ? (
+                        <div
+                          key={item.key}
+                          id={`dashboard-money-flow-tooltip-${itemIndex}`}
+                          className="dashboard-money-flow-tooltip pointer-events-none absolute z-[20] rounded-[14px] border border-[#293440] bg-[#11161d] p-3 text-[#fffffa] shadow-[0_18px_42px_rgb(0_0_0_/_48%),0_4px_12px_rgb(0_0_0_/_24%)]"
+                          style={{
+                            left: moneyFlowTooltip.left,
+                            top: moneyFlowTooltip.top,
+                            width: moneyFlowTooltip.width,
+                          }}
+                          role="tooltip"
+                        >
+                          <span className="mb-[9px] inline-flex max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-full bg-[#baff29] px-[10px] py-[4px] text-[9px] font-bold text-[#002a54]">
+                            {item.title}
+                          </span>
+                          <div className="flex items-center justify-between gap-3 text-[10px]">
+                            <span className="inline-flex items-center gap-[7px] text-[#b0c1d0]">
+                              <span className="size-[7px] rounded-full bg-[#2f6fa8]" />
+                              Pemasukan
+                            </span>
+                            <strong className="whitespace-nowrap font-semibold text-[#fffffa]">
+                              {formatCurrency(item.income, currency)}
+                            </strong>
+                          </div>
+                          <div className="mt-[7px] flex items-center justify-between gap-3 text-[10px]">
+                            <span className="inline-flex items-center gap-[7px] text-[#b0c1d0]">
+                              <span className="size-[7px] rounded-full bg-[#baff29]" />
+                              Pengeluaran
+                            </span>
+                            <strong className="whitespace-nowrap font-semibold text-[#fffffa]">
+                              {formatCurrency(item.expense, currency)}
+                            </strong>
+                          </div>
+                          {item.space > 0 && (
+                            <div className="mt-[7px] flex items-center justify-between gap-3 text-[10px]">
+                              <span className="inline-flex items-center gap-[7px] text-[#b0c1d0]">
+                                <span className="size-[7px] rounded-full bg-[#91a9bc]" />
+                                Alokasi
+                              </span>
+                              <strong className="whitespace-nowrap font-semibold text-[#fffffa]">
+                                {formatCurrency(item.space, currency)}
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      ) : null,
+                    )}
+                  </>
+                )}
               </div>
             </div>
           )}
