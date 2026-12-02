@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Tag } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Tag } from "lucide-react";
 import { animate } from "animejs";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -17,6 +17,7 @@ import type {
   DashboardCashFlowResponse,
 } from "../types/dashboard";
 import { RecurringPerformanceSection } from "./dashboard/RecurringPerformanceSection";
+import { DateTimePicker } from "../components/ui/DateTimePicker";
 import { CATEGORY_ICON_MAP } from "../components/categories/CategoryIconPicker";
 
 gsap.registerPlugin(useGSAP);
@@ -294,6 +295,8 @@ function getPreviousPeriodRange(
 
 export function DashboardPage() {
   const pageRef = useRef<HTMLElement | null>(null);
+  const periodControlRef = useRef<HTMLDivElement | null>(null);
+  const moneyFlowPeriodRef = useRef<HTMLDivElement | null>(null);
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [previousOverview, setPreviousOverview] =
     useState<DashboardOverview | null>(null);
@@ -318,6 +321,7 @@ export function DashboardPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedPeriod, setSelectedPeriod] = useState<"6" | "12">("12");
+  const [moneyFlowPeriodOpen, setMoneyFlowPeriodOpen] = useState(false);
   const [granularCashFlow, setGranularCashFlow] =
     useState<DashboardCashFlowResponse | null>(null);
   const [granularCashFlowLoading, setGranularCashFlowLoading] = useState(false);
@@ -326,6 +330,7 @@ export function DashboardPage() {
   >(null);
   const now = new Date();
   const [periodMode, setPeriodMode] = useState<"month" | "custom">("month");
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(String(now.getMonth()));
   const [selectedYear, setSelectedYear] = useState(String(now.getFullYear()));
   const initialMonthRange = getMonthRange(now.getFullYear(), now.getMonth());
@@ -336,6 +341,43 @@ export function DashboardPage() {
   const [appliedCustomRange, setAppliedCustomRange] =
     useState(initialMonthRange);
   const [periodError, setPeriodError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!periodMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (target.closest(".date-picker-popover")) return;
+      if (!periodControlRef.current?.contains(target)) setPeriodMenuOpen(false);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setPeriodMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [periodMenuOpen]);
+
+  useEffect(() => {
+    if (!moneyFlowPeriodOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!moneyFlowPeriodRef.current?.contains(target)) {
+        setMoneyFlowPeriodOpen(false);
+      }
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setMoneyFlowPeriodOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [moneyFlowPeriodOpen]);
 
   const activeRange =
     periodMode === "month"
@@ -611,32 +653,6 @@ export function DashboardPage() {
     Boolean(customEndDate) &&
     customStartDate <= customEndDate;
 
-  const handleApplyCustomRange = () => {
-    if (!hasValidCustomRange) {
-      setPeriodError("Tanggal mulai tidak boleh melebihi tanggal akhir.");
-      return;
-    }
-
-    setPeriodError(null);
-    setAppliedCustomRange({
-      startDate: customStartDate,
-      endDate: customEndDate,
-    });
-    setPeriodMode("custom");
-  };
-
-  const handleSelectMonth = (month: string) => {
-    setSelectedMonth(month);
-    setPeriodMode("month");
-    setPeriodError(null);
-  };
-
-  const handleSelectYear = (year: string) => {
-    setSelectedYear(year);
-    setPeriodMode("month");
-    setPeriodError(null);
-  };
-
   const handleRefresh = () => {
     setReloadKey((current) => current + 1);
   };
@@ -852,7 +868,7 @@ export function DashboardPage() {
 
   return (
     <main
-      className="dashboard-page flex w-full min-w-0 flex-col gap-[9px] text-[13px] leading-[1.5] text-[#202823] [&_svg]:shrink-0 [&_h1]:[overflow-wrap:anywhere] [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere] [&_h4]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]"
+      className="dashboard-page min-h-full flex w-full min-w-0 flex-col gap-[9px] bg-[#002a54] text-[13px] leading-[1.5] text-[#fffffa] [&_svg]:shrink-0 [&_h1]:[overflow-wrap:anywhere] [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere] [&_h4]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]"
       ref={pageRef}
     >
       {errorMessage && (
@@ -875,7 +891,7 @@ export function DashboardPage() {
             </p>
           </div>
           <button
-            className="shrink-0 cursor-pointer border-0 bg-transparent py-1 text-xs font-bold text-[#a33f38] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#347b67] disabled:cursor-wait disabled:opacity-[0.62]"
+            className="shrink-0 cursor-pointer border-0 bg-transparent py-1 text-xs font-bold text-[#a33f38] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#baff29] disabled:cursor-wait disabled:opacity-[0.62]"
             type="button"
             onClick={() => setReloadKey((current) => current + 1)}
             disabled={isLoading}
@@ -890,124 +906,144 @@ export function DashboardPage() {
         aria-label="Ringkasan keuangan"
       >
         <article
-          className="dashboard-balance-card dashboard-reference-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none min-[821px]:max-[1050px]:col-span-full max-[560px]:min-h-[205px]"
+          className="dashboard-balance-card dashboard-reference-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#164d7c] bg-[#073a68] p-[14px] text-[#fffffa] shadow-none min-[821px]:max-[1050px]:col-span-full max-[560px]:min-h-[205px]"
           data-dashboard-entrance
         >
-          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#252b27] max-[420px]:items-start max-[420px]:flex-col">
+          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#fffffa] max-[420px]:items-start max-[420px]:flex-col">
             <span>My Balance</span>
             <div
-              className="dashboard-inline-period inline-flex min-w-0 items-center justify-end gap-1 max-[1100px]:flex-wrap max-[640px]:justify-end max-[420px]:w-full max-[420px]:justify-start"
+              ref={periodControlRef}
+              className="dashboard-inline-period relative inline-flex min-w-0 items-center justify-end"
               aria-label="Periode dashboard"
             >
-              <label className="dashboard-inline-period-mode inline-flex min-w-0">
-                <span className="sr-only">Jenis periode</span>
-                <select
-                  className="h-[25px] w-auto min-w-0 max-w-[82px] rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
-                  aria-label="Jenis periode analitik"
-                  value={periodMode}
-                  onChange={(event) => {
-                    setPeriodMode(event.target.value as "month" | "custom");
-                    setPeriodError(null);
-                  }}
+              <button
+                type="button"
+                className="inline-flex h-[30px] max-w-[190px] items-center gap-2 rounded-lg border border-[#66829b]/60 bg-[#082f50]/80 px-2.5 text-[10px] font-semibold text-[#f5f7f3] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition hover:border-[#baff29]/70 hover:bg-[#0b3b60] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] max-[640px]:h-[32px]"
+                aria-label="Pilih periode dashboard"
+                aria-haspopup="dialog"
+                aria-expanded={periodMenuOpen}
+                onClick={() => setPeriodMenuOpen((open) => !open)}
+              >
+                <CalendarDays size={13} className="shrink-0 text-[#baff29]" />
+                <span className="min-w-0 truncate">{periodLabel}</span>
+                <ChevronDown
+                  size={13}
+                  className={`shrink-0 text-[#b2c5d6] transition-transform ${periodMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {periodMenuOpen && (
+                <div
+                  className="absolute right-0 top-[calc(100%+9px)] z-50 w-[min(330px,calc(100vw-32px))] rounded-xl border border-[#34404d] bg-[#111820] p-3 text-[#f5f7f3] shadow-[0_22px_60px_rgba(0,0,0,0.48)]"
+                  role="dialog"
+                  aria-label="Atur periode dashboard"
                 >
-                  <option value="month">Bulanan</option>
-                  <option value="custom">Kustom</option>
-                </select>
-              </label>
-              {periodMode === "month" ? (
-                <>
-                  <label className="inline-flex min-w-0">
-                    <span className="sr-only">Pilih bulan</span>
-                    <select
-                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
-                      aria-label="Pilih bulan"
-                      value={selectedMonth}
-                      onChange={(event) => setSelectedMonth(event.target.value)}
+                  <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-[#293440] bg-[#0b1016] p-1">
+                    <button
+                      type="button"
+                      className={`h-8 rounded-md text-[10px] font-semibold transition ${periodMode === "month" ? "bg-[#baff29] text-[#10160a]" : "text-[#9ba7b3] hover:bg-[#1d2732] hover:text-[#f5f7f3]"}`}
+                      aria-pressed={periodMode === "month"}
+                      onClick={() => {
+                        setPeriodMode("month");
+                        setPeriodError(null);
+                      }}
                     >
-                      {Array.from({ length: 12 }, (_, index) => (
-                        <option key={index} value={String(index)}>
-                          {new Intl.DateTimeFormat("id-ID", {
-                            month: "short",
-                          }).format(new Date(2026, index, 1))}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="inline-flex min-w-0">
-                    <span className="sr-only">Pilih tahun</span>
-                    <select
-                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
-                      aria-label="Pilih tahun"
-                      value={selectedYear}
-                      onChange={(event) => setSelectedYear(event.target.value)}
+                      Bulanan
+                    </button>
+                    <button
+                      type="button"
+                      className={`h-8 rounded-md text-[10px] font-semibold transition ${periodMode === "custom" ? "bg-[#baff29] text-[#10160a]" : "text-[#9ba7b3] hover:bg-[#1d2732] hover:text-[#f5f7f3]"}`}
+                      aria-pressed={periodMode === "custom"}
+                      onClick={() => {
+                        setPeriodMode("custom");
+                        setPeriodError(null);
+                      }}
                     >
-                      {Array.from(
-                        { length: 8 },
-                        (_, index) => now.getFullYear() - 5 + index,
-                      ).map((year) => (
-                        <option key={year} value={String(year)}>
-                          {year}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="inline-flex min-w-0">
-                    <span className="sr-only">Tanggal mulai</span>
-                    <input
-                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
-                      aria-label="Tanggal mulai"
-                      type="date"
-                      value={customStartDate}
-                      max={customEndDate || undefined}
-                      onChange={(event) =>
-                        setCustomStartDate(event.target.value)
-                      }
-                    />
-                  </label>
-                  <span
-                    className="dashboard-inline-period-separator text-[10px] text-[#9aa19c]"
-                    aria-hidden="true"
-                  >
-                    –
-                  </span>
-                  <label className="inline-flex min-w-0">
-                    <span className="sr-only">Tanggal akhir</span>
-                    <input
-                      className="h-[25px] w-auto min-w-0 max-w-full rounded-md border border-[#ecefec] bg-white px-[5px] py-[2px] text-[9px] leading-none text-[#626b65] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2] max-[640px]:h-[27px] max-[640px]:text-[10px]"
-                      aria-label="Tanggal akhir"
-                      type="date"
-                      value={customEndDate}
-                      min={customStartDate || undefined}
-                      onChange={(event) => setCustomEndDate(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    className="min-h-[25px] cursor-pointer whitespace-nowrap rounded-md border border-[#e8eee9] bg-[#f7faf7] px-1.5 py-[2px] text-[9px] font-semibold text-[#397e6d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8a2]"
-                    type="button"
-                    onClick={() => {
-                      if (
-                        !customStartDate ||
-                        !customEndDate ||
-                        customStartDate > customEndDate
-                      ) {
-                        setPeriodError(
-                          "Tanggal akhir harus sama dengan atau setelah tanggal mulai.",
-                        );
-                        return;
-                      }
-                      setAppliedCustomRange({
-                        startDate: customStartDate,
-                        endDate: customEndDate,
-                      });
-                      setPeriodError(null);
-                    }}
-                  >
-                    Terapkan
-                  </button>
-                </>
+                      Kustom
+                    </button>
+                  </div>
+
+                  {periodMode === "month" ? (
+                    <div className="space-y-2">
+                      <p className="text-[10px] leading-relaxed text-[#91a0ad]">
+                        Pilih salah satu tanggal untuk menentukan bulan yang
+                        ingin ditampilkan.
+                      </p>
+                      <DateTimePicker
+                        type="date"
+                        ariaLabel="Pilih bulan dashboard"
+                        placeholder="Pilih bulan"
+                        value={`${selectedYear}-${String(Number(selectedMonth) + 1).padStart(2, "0")}-01`}
+                        onChange={(value) => {
+                          const [year, month] = value.split("-");
+                          setSelectedYear(year);
+                          setSelectedMonth(String(Number(month) - 1));
+                          setPeriodError(null);
+                          setPeriodMenuOpen(false);
+                        }}
+                        className="w-full"
+                      />
+                      <p className="text-[9px] text-[#71808e]">
+                        Periode aktif: {selectedMonthLabel} {selectedYear}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-[9px] font-semibold uppercase tracking-[0.08em] text-[#91a0ad]">
+                            Dari tanggal
+                          </span>
+                          <DateTimePicker
+                            type="date"
+                            ariaLabel="Tanggal mulai"
+                            value={customStartDate}
+                            max={customEndDate || undefined}
+                            onChange={setCustomStartDate}
+                            className="w-full"
+                          />
+                        </label>
+                        <label className="min-w-0 space-y-1">
+                          <span className="block text-[9px] font-semibold uppercase tracking-[0.08em] text-[#91a0ad]">
+                            Sampai tanggal
+                          </span>
+                          <DateTimePicker
+                            type="date"
+                            ariaLabel="Tanggal akhir"
+                            value={customEndDate}
+                            min={customStartDate || undefined}
+                            onChange={setCustomEndDate}
+                            className="w-full"
+                          />
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        className="flex h-9 w-full items-center justify-center rounded-lg bg-[#baff29] px-3 text-[10px] font-bold text-[#10160a] transition hover:bg-[#cbff62] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f7f3]"
+                        onClick={() => {
+                          if (
+                            !customStartDate ||
+                            !customEndDate ||
+                            customStartDate > customEndDate
+                          ) {
+                            setPeriodError(
+                              "Tanggal akhir harus sama dengan atau setelah tanggal mulai.",
+                            );
+                            return;
+                          }
+                          setAppliedCustomRange({
+                            startDate: customStartDate,
+                            endDate: customEndDate,
+                          });
+                          setPeriodError(null);
+                          setPeriodMenuOpen(false);
+                        }}
+                      >
+                        Terapkan periode
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -1021,30 +1057,30 @@ export function DashboardPage() {
           )}
 
           <div className="dashboard-reference-balance-content mt-auto flex flex-col items-start pt-[38px]">
-            <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+            <span className="dashboard-reference-muted block text-[10px] font-normal text-[#b2c5d6]">
               Total balance
             </span>
             {isLoading && !overview ? (
               <strong
-                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums"
+                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#fffffa] tabular-nums"
                 aria-busy
               >
                 Memuat…
               </strong>
             ) : overview ? (
               <AnimatedCurrencyValue
-                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums"
+                className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#fffffa] tabular-nums"
                 amount={overview.totalCurrentBalance}
                 currency={currency}
               />
             ) : (
-              <strong className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#171a18] tabular-nums">
+              <strong className="dashboard-reference-balance-value mt-[3px] mb-[13px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.35vw,37px)] font-medium leading-[1.1] tracking-[-0.055em] text-[#fffffa] tabular-nums">
                 —
               </strong>
             )}
-            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ↗
@@ -1056,9 +1092,9 @@ export function DashboardPage() {
                   : "—"}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+            <div className="dashboard-reference-mini-stat mt-[6px] inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ↘
@@ -1074,12 +1110,12 @@ export function DashboardPage() {
         </article>
 
         <article
-          className="dashboard-stat-card dashboard-stat-card--lime dashboard-reference-card dashboard-reference-income-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none max-[560px]:min-h-[205px]"
+          className="dashboard-stat-card dashboard-stat-card--lime dashboard-reference-card dashboard-reference-income-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#164d7c] bg-[#073a68] p-[14px] text-[#fffffa] shadow-none max-[560px]:min-h-[205px]"
           data-dashboard-entrance
         >
-          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#252b27] max-[420px]:items-start max-[420px]:flex-col">
+          <div className="dashboard-reference-card-top flex min-h-[15px] items-center justify-between gap-[5px] text-xs font-semibold text-[#fffffa] max-[420px]:items-start max-[420px]:flex-col">
             <span>My Income</span>
-            <span className="dashboard-reference-card-date inline-flex items-center gap-[5px] whitespace-nowrap text-[9px] font-medium text-[#555b57]">
+            <span className="dashboard-reference-card-date inline-flex items-center gap-[5px] whitespace-nowrap text-[9px] font-medium text-[#d2dfeb]">
               {new Intl.DateTimeFormat("id-ID", {
                 month: "long",
                 year: "numeric",
@@ -1091,17 +1127,17 @@ export function DashboardPage() {
 
           <div className="dashboard-reference-income-content flex min-h-[126px] items-end justify-between gap-2 pb-[13px]">
             <div>
-              <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+              <span className="dashboard-reference-muted block text-[10px] font-normal text-[#b2c5d6]">
                 Total income
               </span>
               {summary ? (
                 <AnimatedCurrencyValue
-                  className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#171a18]"
+                  className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#fffffa]"
                   amount={summary.totalIncome}
                   currency={currency}
                 />
               ) : (
-                <strong className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#171a18]">
+                <strong className="dashboard-reference-income-value mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(20px,2vw,29px)] font-medium tracking-[-0.05em] text-[#fffffa]">
                   —
                 </strong>
               )}
@@ -1119,7 +1155,7 @@ export function DashboardPage() {
                 return (
                   <i
                     key={month.month}
-                    className="min-h-[3px] w-[6px] rounded-t-[2px] bg-[#d9f0d9] nth-[3n]:bg-[#b5e5b4] nth-[3n+2]:bg-[#c6ebbd]"
+                    className="min-h-[3px] w-[6px] rounded-t-[2px] bg-[#164d7c] nth-[3n]:bg-[#dce8f2] nth-[3n+2]:bg-[#b2c5d6]"
                     style={{ height: `${Math.max(8, (amount / peak) * 100)}%` }}
                   />
                 );
@@ -1127,10 +1163,10 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="dashboard-reference-income-stats flex flex-wrap gap-2 border-b border-[#f1f1f1] pb-[10px]">
-            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+          <div className="dashboard-reference-income-stats flex flex-wrap gap-2 border-b border-[#164d7c] pb-[10px]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ↗
@@ -1140,7 +1176,7 @@ export function DashboardPage() {
                 className={
                   incomeComparison && incomeComparison.difference < 0
                     ? "is-negative text-[#df7a83]"
-                    : "text-[#42a982]"
+                    : "text-[#fffffa]"
                 }
               >
                 {incomeComparison?.percentage === null || !incomeComparison
@@ -1148,9 +1184,9 @@ export function DashboardPage() {
                   : `${incomeComparison.difference > 0 ? "+" : ""}${formatPercent(incomeComparison.percentage)}`}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ◈
@@ -1164,22 +1200,22 @@ export function DashboardPage() {
             {topIncomeCategories.length > 0 ? (
               topIncomeCategories.map((category) => (
                 <div
-                  className="flex min-w-0 flex-col gap-[2px] border-l-2 border-[#d6eaa2] pl-2 first:border-l-[#c9dfcf] nth-[3n]:border-l-[#b5e5b4]"
+                  className="flex min-w-0 flex-col gap-[2px] border-l-2 border-[#a7e51f] pl-2 first:border-l-[#416b8b] nth-[3n]:border-l-[#a7e51f]"
                   key={category.categoryId}
                 >
                   <span
-                    className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-[#929894]"
+                    className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-[#b2c5d6]"
                     title={category.categoryName}
                   >
                     {category.categoryName}
                   </span>
-                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] font-medium text-[#29342d]">
+                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] font-medium text-[#fffffa]">
                     {formatCompactCurrency(category.totalAmount, currency)}
                   </strong>
                 </div>
               ))
             ) : (
-              <p className="col-span-full m-0 text-[10px] text-[#929894]">
+              <p className="col-span-full m-0 text-[10px] text-[#b2c5d6]">
                 {isLoading
                   ? "Memuat kategori…"
                   : "Belum ada kategori pemasukan"}
@@ -1189,28 +1225,28 @@ export function DashboardPage() {
         </article>
 
         <article
-          className="dashboard-stat-card dashboard-stat-card--coral dashboard-reference-card dashboard-reference-expense-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#ededed] bg-white p-[14px] text-[#171a18] shadow-none min-[561px]:max-[820px]:col-span-full max-[560px]:min-h-[205px]"
+          className="dashboard-stat-card dashboard-stat-card--coral dashboard-reference-card dashboard-reference-expense-card relative flex min-h-[231px] min-w-0 flex-col overflow-hidden rounded-[17px] border border-[#164d7c] bg-[#073a68] p-[14px] text-[#fffffa] shadow-none min-[561px]:max-[820px]:col-span-full max-[560px]:min-h-[205px]"
           data-dashboard-entrance
         >
           {summary ? (
             <AnimatedCurrencyValue
-              className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#171a18]"
+              className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#fffffa]"
               amount={summary.totalExpense}
               currency={currency}
             />
           ) : (
-            <strong className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#171a18]">
+            <strong className="dashboard-reference-expense-value mb-[3px] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[clamp(25px,2.3vw,36px)] font-medium tracking-[-0.055em] text-[#fffffa]">
               —
             </strong>
           )}
-          <span className="dashboard-reference-muted block text-[10px] font-normal text-[#777e79]">
+          <span className="dashboard-reference-muted block text-[10px] font-normal text-[#b2c5d6]">
             Total expense
           </span>
 
           <div className="dashboard-reference-expense-stats mt-[10px] flex flex-wrap gap-[6px]">
-            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ↗
@@ -1220,7 +1256,7 @@ export function DashboardPage() {
                 className={
                   expenseComparison && expenseComparison.difference < 0
                     ? "is-negative text-[#df7a83]"
-                    : "text-[#42a982]"
+                    : "text-[#fffffa]"
                 }
               >
                 {expenseComparison?.percentage === null || !expenseComparison
@@ -1228,9 +1264,9 @@ export function DashboardPage() {
                   : `${expenseComparison.difference > 0 ? "+" : ""}${formatPercent(expenseComparison.percentage)}`}
               </strong>
             </div>
-            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#f8f9f8] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#777e79]">
+            <div className="dashboard-reference-mini-stat inline-flex min-h-[22px] min-w-0 items-center gap-[5px] whitespace-nowrap rounded-[7px] bg-[#164d7c] px-[7px] py-[3px] text-[10px] leading-[1.3] text-[#b2c5d6]">
               <span
-                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#8d9290]"
+                className="dashboard-reference-mini-icon inline-grid size-[13px] shrink-0 place-items-center text-xs text-[#b2c5d6]"
                 aria-hidden="true"
               >
                 ◈
@@ -1244,7 +1280,7 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="dashboard-reference-meter-labels mb-[6px] mt-4 flex justify-between text-[8px] text-[#737975]">
+          <div className="dashboard-reference-meter-labels mb-[6px] mt-4 flex justify-between text-[8px] text-[#b2c5d6]">
             <span>0</span>
             <span>50</span>
             <span>100</span>
@@ -1258,12 +1294,12 @@ export function DashboardPage() {
               return (
                 <i
                   key={index}
-                  className={`h-full rounded-[10px] ${index < Math.ceil(percentage / (100 / 24)) ? "filled bg-[#a6d82d]" : "bg-[#f0f5df]"}`}
+                  className={`h-full rounded-[10px] ${index < Math.ceil(percentage / (100 / 24)) ? "filled bg-[#baff29]" : "bg-[#164d7c]"}`}
                 />
               );
             })}
           </div>
-          <div className="dashboard-reference-expense-footer mt-3 flex justify-between gap-2 text-[10px] text-[#727975]">
+          <div className="dashboard-reference-expense-footer mt-3 flex justify-between gap-2 text-[10px] text-[#b2c5d6]">
             <span>
               {new Intl.DateTimeFormat("id-ID", {
                 month: "long",
@@ -1283,14 +1319,14 @@ export function DashboardPage() {
 
       <section className="dashboard-primary-grid grid grid-cols-[minmax(0,1.45fr)_minmax(290px,1fr)] items-stretch gap-[9px] max-[1050px]:grid-cols-1">
         <article
-          className="dashboard-panel dashboard-money-flow flex min-h-[315px] min-w-0 flex-col rounded-2xl border border-[#ededed] bg-white p-[14px] shadow-none min-[1051px]:min-h-[350px]"
+          className="dashboard-panel dashboard-money-flow flex min-h-[315px] min-w-0 flex-col rounded-2xl border border-[#164d7c] bg-[#073a68] p-[14px] shadow-none min-[1051px]:min-h-[350px]"
           data-dashboard-entrance
           aria-labelledby="dashboard-money-flow-title"
         >
           <div className="dashboard-panel-heading dashboard-panel-heading--money-flow flex min-h-5 items-center justify-between gap-[10px] max-[760px]:items-start max-[760px]:flex-col">
             <div className="dashboard-money-flow-title">
               <h3
-                className="m-0 text-[11px] font-semibold text-[#292e2b]"
+                className="m-0 text-sm font-semibold text-[#fffffa]"
                 id="dashboard-money-flow-title"
               >
                 Money Flow
@@ -1302,59 +1338,106 @@ export function DashboardPage() {
                 className="dashboard-chart-legend dashboard-chart-legend--inline m-0 flex min-w-0 items-center justify-center gap-[10px]"
                 aria-label="Keterangan grafik"
               >
-                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#b2c5d6]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--income size-[9px] shrink-0 rounded-[3px] bg-[#397e6d]"
+                    className="dashboard-legend-dot dashboard-legend-dot--income size-[9px] shrink-0 rounded-[3px] border border-[#4b82ae] bg-gradient-to-t from-[#002a54] to-[#2f6fa8]"
                     aria-hidden="true"
                   />
                   Income
                 </span>
 
-                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#b2c5d6]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--expense size-[9px] shrink-0 rounded-[3px] bg-[#a6d82d]"
+                    className="dashboard-legend-dot dashboard-legend-dot--expense size-[9px] shrink-0 rounded-[3px] bg-[#baff29]"
                     aria-hidden="true"
                   />
                   Expense
                 </span>
 
-                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#858b87]">
+                <span className="inline-flex min-w-0 items-center gap-[5px] whitespace-nowrap text-[10px] text-[#b2c5d6]">
                   <i
-                    className="dashboard-legend-dot dashboard-legend-dot--space size-[9px] shrink-0 rounded-[3px] border border-[#dcebe3] bg-[repeating-linear-gradient(145deg,#eff7f2_0_3px,#e4f0e9_3px_5px)]"
+                    className="dashboard-legend-dot dashboard-legend-dot--space size-[9px] shrink-0 rounded-[3px] border border-[#dfe6ed] bg-[#fffffa]"
                     aria-hidden="true"
                   />
                   Space
                 </span>
               </div>
 
-              {periodMode === "month" ? (
-                <label className="dashboard-period-select dashboard-granularity-select min-w-0 flex-[0_0_auto]">
-                  <span className="sr-only">
-                    Granularitas grafik Money Flow
+              <div
+                ref={moneyFlowPeriodRef}
+                className="relative min-w-0 flex-[0_0_auto]"
+              >
+                <button
+                  type="button"
+                  className="inline-flex h-[30px] min-w-[104px] items-center justify-between gap-2 rounded-lg border border-[#34404d] bg-[#111820] px-3 text-[10px] font-semibold text-[#dbe2e7] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition hover:border-[#baff29]/50 hover:bg-[#171e27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29]"
+                  aria-label="Pilih periode grafik Money Flow"
+                  aria-haspopup="dialog"
+                  aria-expanded={moneyFlowPeriodOpen}
+                  onClick={() => setMoneyFlowPeriodOpen((open) => !open)}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <CalendarDays
+                      size={12}
+                      className="shrink-0 text-[#baff29]"
+                    />
+                    <span className="truncate">
+                      {periodMode === "month"
+                        ? "Weekly"
+                        : `${selectedPeriod} bulan`}
+                    </span>
                   </span>
-                  <select
-                    className="min-h-[27px] min-w-[82px] max-w-[96px] cursor-pointer rounded-md border-0 bg-[#f8f9f8] px-[7px] py-[3px] text-[9px] font-semibold text-[#555d58] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#347b67]"
-                    aria-label="Granularitas grafik Money Flow"
-                    defaultValue="WEEK"
+                  <ChevronDown
+                    size={13}
+                    className={`shrink-0 text-[#82909d] transition-transform ${moneyFlowPeriodOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {moneyFlowPeriodOpen && (
+                  <div
+                    className="absolute right-0 top-[calc(100%+8px)] z-[80] w-[190px] overflow-hidden rounded-xl border border-[#34404d] bg-[#111820] p-2 text-[#f5f7f3] shadow-[0_20px_55px_rgba(0,0,0,0.5)]"
+                    role="dialog"
+                    aria-label="Periode grafik Money Flow"
                   >
-                    <option value="WEEK">Weekly</option>
-                  </select>
-                </label>
-              ) : (
-                <label className="dashboard-period-select min-w-0 flex-[0_0_auto]">
-                  <span className="sr-only">Rentang grafik</span>
-                  <select
-                    className="min-h-[27px] max-w-[145px] cursor-pointer rounded-md border-0 bg-[#f8f9f8] px-[7px] py-[3px] text-[9px] font-semibold text-[#555d58] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#347b67]"
-                    value={selectedPeriod}
-                    onChange={(event) =>
-                      setSelectedPeriod(event.target.value as "6" | "12")
-                    }
-                  >
-                    <option value="6">6 bulan</option>
-                    <option value="12">12 bulan</option>
-                  </select>
-                </label>
-              )}
+                    <div className="mb-2 border-b border-[#293440] px-2 pb-2">
+                      <span className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[#baff29]">
+                        Chart period
+                      </span>
+                      <span className="mt-1 block text-[10px] text-[#82909d]">
+                        {periodMode === "month"
+                          ? "Rincian periode bulanan"
+                          : "Rentang riwayat grafik"}
+                      </span>
+                    </div>
+                    {periodMode === "month" ? (
+                      <button
+                        type="button"
+                        className="flex min-h-9 w-full items-center justify-between rounded-lg bg-[#1d2732] px-3 text-left text-[10px] font-semibold text-[#baff29]"
+                        aria-pressed="true"
+                        onClick={() => setMoneyFlowPeriodOpen(false)}
+                      >
+                        <span>Weekly</span>
+                        <span className="text-[9px] text-[#baff29]">Aktif</span>
+                      </button>
+                    ) : (
+                      (["6", "12"] as const).map((period) => (
+                        <button
+                          key={period}
+                          type="button"
+                          className={`mb-1 flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-left text-[10px] font-semibold transition last:mb-0 ${selectedPeriod === period ? "bg-[#baff29] text-[#10160a]" : "text-[#c4ced6] hover:bg-[#1d2732] hover:text-[#f5f7f3]"}`}
+                          aria-pressed={selectedPeriod === period}
+                          onClick={() => {
+                            setSelectedPeriod(period);
+                            setMoneyFlowPeriodOpen(false);
+                          }}
+                        >
+                          <span>{period} bulan</span>
+                          {selectedPeriod === period && <Check size={13} />}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1367,7 +1450,7 @@ export function DashboardPage() {
             >
               {["40%", "68%", "50%", "80%", "61%", "90%"].map((height) => (
                 <span
-                  className="min-w-0 flex-1 animate-pulse rounded-t-[6px] bg-gradient-to-b from-[#f0f4ee] to-[#e6eee5] motion-reduce:animate-none"
+                  className="min-w-0 flex-1 animate-pulse rounded-t-[6px] bg-gradient-to-b from-[#164d7c] to-[#073a68] motion-reduce:animate-none"
                   key={height}
                   style={{ height }}
                 />
@@ -1380,10 +1463,10 @@ export function DashboardPage() {
               className="dashboard-empty-state flex min-h-[175px] flex-col items-center justify-center text-center"
               role="status"
             >
-              <strong className="mt-[11px] text-[13px] text-[#202823]">
+              <strong className="mt-[11px] text-[13px] text-[#fffffa]">
                 Grafik belum tersedia
               </strong>
-              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#849089]">
+              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#b2c5d6]">
                 {isMonthlyRange
                   ? granularCashFlowError
                   : (errorMessage ?? "Data grafik belum berhasil dimuat.")}
@@ -1392,15 +1475,15 @@ export function DashboardPage() {
           ) : !hasMoneyFlowData ? (
             <div className="dashboard-empty-state flex min-h-[175px] flex-col items-center justify-center text-center">
               <span
-                className="dashboard-empty-state-icon grid size-[38px] place-items-center rounded-[11px] bg-[#eaf5ef] text-xl text-[#347b67]"
+                className="dashboard-empty-state-icon grid size-[38px] place-items-center rounded-[11px] bg-[#164d7c] text-xl text-[#fffffa]"
                 aria-hidden="true"
               >
                 ↗
               </span>
-              <strong className="mt-[11px] text-[13px] text-[#202823]">
+              <strong className="mt-[11px] text-[13px] text-[#fffffa]">
                 Belum ada aktivitas keuangan
               </strong>
-              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#849089]">
+              <p className="mt-[6px] max-w-[290px] text-xs leading-[1.65] text-[#b2c5d6]">
                 Grafik akan muncul setelah transaksi atau alokasi anggaran
                 tersedia pada periode yang dipilih.
               </p>
@@ -1426,12 +1509,12 @@ export function DashboardPage() {
                     : `Grafik perbandingan pemasukan, pengeluaran, dan total alokasi anggaran selama ${moneyFlowItems.length} bulan.`
                 }
               >
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--one absolute inset-x-0 top-0 z-0 border-t border-dashed border-[#edf0ed] pointer-events-none" />
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--two absolute inset-x-0 top-1/2 z-0 border-t border-dashed border-[#edf0ed] pointer-events-none" />
-                <div className="dashboard-chart-gridline dashboard-chart-gridline--three absolute inset-x-0 bottom-[27px] z-0 border-t border-solid border-[#edf0ed] pointer-events-none" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--one absolute inset-x-0 top-0 z-0 border-t border-dashed border-[#164d7c] pointer-events-none" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--two absolute inset-x-0 top-1/2 z-0 border-t border-dashed border-[#164d7c] pointer-events-none" />
+                <div className="dashboard-chart-gridline dashboard-chart-gridline--three absolute inset-x-0 bottom-[27px] z-0 border-t border-solid border-[#164d7c] pointer-events-none" />
                 {isMonthlyRange && activeMonthlySpace > 0 && (
                   <div
-                    className="dashboard-chart-space-reference absolute inset-x-0 z-[1] border-t-2 border-dashed border-[#b8cfc2] pointer-events-none"
+                    className="dashboard-chart-space-reference absolute inset-x-0 z-[1] border-t-2 border-dashed border-[#66829b] pointer-events-none"
                     style={{
                       bottom: `calc(17px + ${monthlySpaceReferenceHeight}%)`,
                     }}
@@ -1475,7 +1558,7 @@ export function DashboardPage() {
                         >
                           {item.space > 0 && (
                             <div
-                              className="dashboard-chart-bar dashboard-chart-bar--space absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] border border-[#dcebe3] bg-[repeating-linear-gradient(145deg,#f0f8f4_0_5px,#e7f2ed_5px_7px)] opacity-100 transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none"
+                              className="dashboard-chart-bar dashboard-chart-bar--space absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] border border-[#dfe6ed] bg-[repeating-linear-gradient(145deg,#fffffa_0_5px,#dfe6ed_5px_7px)] opacity-90 transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none"
                               style={{
                                 height: `${Math.min(88, Math.max(0, (item.space / moneyFlowScaleMaximum) * 100))}%`,
                                 zIndex: 1,
@@ -1486,7 +1569,7 @@ export function DashboardPage() {
                           {chartSeries.map((series, index) => (
                             <div
                               key={series.key}
-                              className={`dashboard-chart-bar ${series.className} absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none ${series.key === "income" ? "bg-[#397e6d]" : "bg-[#a6d82d]"}`}
+                              className={`dashboard-chart-bar ${series.className} absolute bottom-0 left-1/2 block w-full max-w-none rounded-t-[8px] rounded-b-[5px] transition-[height,filter] duration-[220ms] hover:brightness-[1.04] [transform:translateX(-50%)] motion-reduce:transition-none ${series.key === "income" ? "border border-[#4b82ae] bg-gradient-to-t from-[#002a54] to-[#2f6fa8] shadow-[0_0_12px_rgba(47,111,168,0.22)]" : "bg-[#baff29]"}`}
                               style={{
                                 height: `${Math.min(88, Math.max(0, (series.value / moneyFlowScaleMaximum) * 100))}%`,
                                 zIndex: index + 2,
@@ -1495,7 +1578,7 @@ export function DashboardPage() {
                             />
                           ))}
                         </div>
-                        <span className="dashboard-chart-month mt-2 block w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[8px] leading-[1.4] tabular-nums text-[#8d928e] max-[760px]:text-[7px]">
+                        <span className="dashboard-chart-month mt-2 block w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[10px] leading-[1.4] tabular-nums text-[#b2c5d6] max-[760px]:text-[7px]">
                           {item.label}
                         </span>
                       </div>
@@ -1507,21 +1590,21 @@ export function DashboardPage() {
           )}
         </article>
         <article
-          className="dashboard-panel dashboard-remaining-panel flex min-h-[315px] min-w-0 flex-col gap-0 rounded-2xl border border-[#ededed] bg-white p-[14px] shadow-none min-[1051px]:min-h-[350px] max-[560px]:min-h-[290px]"
+          className="dashboard-panel dashboard-remaining-panel flex min-h-[315px] min-w-0 flex-col gap-0 rounded-2xl border border-[#164d7c] bg-[#073a68] p-[14px] shadow-none min-[1051px]:min-h-[350px] max-[560px]:min-h-[290px]"
           data-dashboard-entrance
           aria-labelledby="dashboard-remaining-title"
         >
           <div className="dashboard-panel-heading flex min-h-5 items-center justify-between gap-[10px]">
             <div>
               <h3
-                className="m-0 text-[10px] font-semibold text-[#292e2b]"
+                className="m-0 text-sm font-semibold text-[#fffffa]"
                 id="dashboard-remaining-title"
               >
                 Remaining Monthly
               </h3>
             </div>
             <Link
-              className="dashboard-panel-link ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-[10px] font-medium text-[#454d48] no-underline hover:text-[#347b67]"
+              className="dashboard-panel-link ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap text-[10px] font-medium text-[#d2dfeb] no-underline hover:text-[#fffffa]"
               to="/budgets"
             >
               Budget setting <span aria-hidden="true">→</span>
@@ -1530,24 +1613,24 @@ export function DashboardPage() {
 
           <div className="dashboard-remaining-main mt-5 flex items-center justify-between gap-[10px] max-[560px]:items-start">
             <div className="flex min-w-0 flex-col gap-[3px]">
-              <strong className="dashboard-remaining-percent block text-5xl font-normal leading-none tracking-[-0.06em] text-[#202722]">
+              <strong className="dashboard-remaining-percent block text-5xl font-normal leading-none tracking-[-0.06em] text-[#fffffa]">
                 {budgetTotals.remainingPercentage === null
                   ? "—"
                   : formatPercent(budgetTotals.remainingPercentage)}
               </strong>
-              <span className="dashboard-remaining-percent-caption mt-[3px] block text-[9px] leading-[1.35] text-[#858d87]">
+              <span className="dashboard-remaining-percent-caption mt-[3px] block text-[9px] leading-[1.35] text-[#b2c5d6]">
                 Monthly budget remaining
               </span>
-              <div className="dashboard-reference-additional-stat mt-[9px] flex items-center gap-[5px] whitespace-nowrap text-[9px] text-[#777e79]">
+              <div className="dashboard-reference-additional-stat mt-[9px] flex items-center gap-[5px] whitespace-nowrap text-[9px] text-[#b2c5d6]">
                 <span aria-hidden="true">◈</span>
                 <span>Additional AVG</span>
                 <strong
                   className={
                     budgetUsageChange === null
-                      ? "is-muted text-[#8b928d]"
+                      ? "is-muted text-[#b2c5d6]"
                       : budgetUsageChange > 0
                         ? "is-negative text-[#c16b54]"
-                        : "is-positive text-[#268b68]"
+                        : "is-positive text-[#fffffa]"
                   }
                 >
                   {budgetUsageChange === null
@@ -1556,7 +1639,7 @@ export function DashboardPage() {
                 </strong>
               </div>
             </div>
-            <p className="dashboard-remaining-copy m-0 max-w-[150px] text-[10px] leading-[1.55] text-right text-[#525a55]">
+            <p className="dashboard-remaining-copy m-0 max-w-[150px] text-[10px] leading-[1.55] text-right text-[#d2dfeb]">
               {!budgetLoaded || budgetTotals.totalBudget <= 0
                 ? "Tetapkan anggaran bulanan untuk mulai memantau kesehatan pengeluaran Anda."
                 : budgetTotals.usagePercentage !== null &&
@@ -1579,7 +1662,7 @@ export function DashboardPage() {
                 const cappedUsage = Math.min(100, usage);
                 return (
                   <div
-                    className={`dashboard-reference-budget-tile dashboard-reference-budget-tile--top-${index + 1} relative flex min-h-[104px] min-w-0 flex-col justify-start gap-[3px] overflow-hidden rounded-[9px] p-[9px_8px] text-white ${index === 0 ? "bg-[#397e6d]" : index === 1 ? "bg-[#a6d82d] text-[#26351d]" : "bg-[#26b995]"} max-[560px]:p-[8px_6px]`}
+                    className={`dashboard-reference-budget-tile dashboard-reference-budget-tile--top-${index + 1} relative flex min-h-[104px] min-w-0 flex-col justify-start gap-[3px] overflow-hidden rounded-[9px] p-[9px_8px] ${index === 0 ? "bg-[#164d7c] text-[#f5f7f3]" : index === 1 ? "bg-[#baff29] text-[#002a54]" : "bg-[#073a68] text-[#f5f7f3]"} max-[560px]:p-[8px_6px]`}
                     key={budget.budgetId}
                     style={{ height: `${66 + cappedUsage * 0.34}%` }}
                   >
@@ -1593,16 +1676,16 @@ export function DashboardPage() {
                       {budget.categoryName}
                     </span>
                     <small
-                      className={`mt-auto overflow-hidden border-t border-white/20 pt-[5px] text-[8px] leading-[1.35] text-ellipsis whitespace-nowrap ${index === 1 ? "border-[#26351d]/[0.18]" : ""}`}
+                      className={`mt-auto overflow-hidden border-t border-white/20 pt-[5px] text-[8px] leading-[1.35] text-ellipsis whitespace-nowrap ${index === 1 ? "border-[#002a54]/[0.18]" : ""}`}
                     >
                       {formatCompactCurrency(budget.actualAmount, currency)} /{" "}
                       {formatCompactCurrency(budget.budgetAmount, currency)}
                     </small>
                     <div
-                      className={`dashboard-reference-budget-track mt-[5px] h-[3px] rounded bg-white/25 ${index === 1 ? "bg-[#26351d]/[0.18]" : ""}`}
+                      className={`dashboard-reference-budget-track mt-[5px] h-[3px] rounded bg-[#164d7c]/20 ${index === 1 ? "bg-[#002a54]/[0.18]" : ""}`}
                     >
                       <i
-                        className={`block h-full rounded-[inherit] bg-white ${index === 1 ? "bg-[#26351d]" : ""}`}
+                        className={`block h-full rounded-[inherit] bg-[#073a68] ${index === 1 ? "bg-[#002a54]" : ""}`}
                         style={{ width: `${cappedUsage}%` }}
                       />
                     </div>
@@ -1610,7 +1693,7 @@ export function DashboardPage() {
                 );
               })
             ) : (
-              <div className="dashboard-remaining-no-budgets col-span-full grid place-items-center rounded-[9px] border border-dashed border-[#dce5de] p-3 text-center text-[8px] text-[#8b938d]">
+              <div className="dashboard-remaining-no-budgets col-span-full grid place-items-center rounded-[9px] border border-dashed border-[#164d7c] p-3 text-center text-[8px] text-[#b2c5d6]">
                 {budgetLoaded
                   ? "Belum ada alokasi anggaran untuk periode ini."
                   : "Memuat alokasi anggaran…"}
@@ -1622,14 +1705,14 @@ export function DashboardPage() {
 
       <section className="dashboard-transaction-modules-grid grid w-full min-w-0 grid-cols-[minmax(0,1.65fr)_minmax(300px,0.95fr)] items-stretch gap-3 max-[1050px]:grid-cols-1">
         <section
-          className="dashboard-panel dashboard-recent-transactions min-w-0 self-stretch overflow-hidden rounded-2xl border border-[#ededed] bg-white p-0 shadow-none"
+          className="dashboard-panel dashboard-recent-transactions min-w-0 self-stretch overflow-hidden rounded-2xl border border-[#164d7c] bg-[#073a68] p-0 shadow-none"
           data-dashboard-entrance
           aria-labelledby="dashboard-recent-transactions-title"
         >
-          <div className="dashboard-panel-heading dashboard-recent-heading flex min-h-[46px] items-center justify-between gap-[10px] border-b border-[#f0f0f0] px-[14px]">
+          <div className="dashboard-panel-heading dashboard-recent-heading flex min-h-[46px] items-center justify-between gap-[10px] border-b border-[#164d7c] px-[14px]">
             <div>
               <h3
-                className="m-0 text-sm font-semibold text-[#292e2b]"
+                className="m-0 text-sm font-semibold text-[#fffffa]"
                 id="dashboard-recent-transactions-title"
               >
                 Transaction History
@@ -1639,7 +1722,7 @@ export function DashboardPage() {
               </p>
             </div>
             <Link
-              className="dashboard-panel-link inline-flex shrink-0 items-center gap-1.5 text-[10px] font-bold text-[#202823] no-underline hover:text-[#347b67]"
+              className="dashboard-panel-link inline-flex shrink-0 items-center gap-1.5 text-[10px] font-bold text-[#fffffa] no-underline hover:text-[#fffffa]"
               to="/transactions"
             >
               Semua transaksi <span aria-hidden="true">→</span>
@@ -1650,22 +1733,22 @@ export function DashboardPage() {
             <table className="dashboard-recent-table w-full min-w-[680px] border-collapse text-left">
               <thead>
                 <tr>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Name
                   </th>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Date
                   </th>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Transaction
                   </th>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Amount
                   </th>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Status
                   </th>
-                  <th className="h-9 whitespace-nowrap border-b border-[#ededed] bg-white px-3 text-[11px] font-semibold text-[#414843] align-middle">
+                  <th className="h-9 whitespace-nowrap border-b border-[#164d7c] bg-[#073a68] px-3 text-[11px] font-semibold text-[#d2dfeb] align-middle">
                     Action
                   </th>
                 </tr>
@@ -1674,11 +1757,11 @@ export function DashboardPage() {
                 {recentTransactionsLoading ? (
                   <tr>
                     <td
-                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0"
                       colSpan={6}
                     >
                       <div
-                        className="dashboard-recent-state px-3 py-6 text-center text-[#849089]"
+                        className="dashboard-recent-state px-3 py-6 text-center text-[#b2c5d6]"
                         role="status"
                       >
                         Memuat transaksi terbaru…
@@ -1688,7 +1771,7 @@ export function DashboardPage() {
                 ) : recentTransactionsError ? (
                   <tr>
                     <td
-                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0"
                       colSpan={6}
                     >
                       <div
@@ -1702,10 +1785,10 @@ export function DashboardPage() {
                 ) : recentTransactions.length === 0 ? (
                   <tr>
                     <td
-                      className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0"
+                      className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0"
                       colSpan={6}
                     >
-                      <div className="dashboard-recent-state px-3 py-6 text-center text-[#849089]">
+                      <div className="dashboard-recent-state px-3 py-6 text-center text-[#b2c5d6]">
                         Belum ada transaksi aktif.
                       </div>
                     </td>
@@ -1741,13 +1824,13 @@ export function DashboardPage() {
                     }).format(new Date(transaction.transactionDate));
                     return (
                       <tr
-                        className="transition-colors duration-[120ms] hover:bg-[#f8faf8]"
+                        className="transition-colors duration-[120ms] hover:bg-[#164d7c]"
                         key={transaction.id}
                       >
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           <div className="dashboard-recent-name flex min-w-[160px] items-center gap-[9px]">
                             <span
-                              className={`dashboard-recent-type-icon dashboard-recent-type-icon--${transaction.type.toLowerCase()} grid size-[25px] shrink-0 place-items-center rounded-[7px] bg-[#eff6f1] font-extrabold text-[#347b67] ${transaction.type === "EXPENSE" ? "bg-[#f4f7e8] text-[#7d9c2b]" : transaction.type === "TRANSFER" ? "bg-[#f0f3f5] text-[#687d8a]" : ""}`}
+                              className={`dashboard-recent-type-icon dashboard-recent-type-icon--${transaction.type.toLowerCase()} grid size-[25px] shrink-0 place-items-center rounded-[7px] bg-[#164d7c] font-extrabold text-[#fffffa] ${transaction.type === "EXPENSE" ? "bg-[#baff29] text-[#002a54]" : transaction.type === "TRANSFER" ? "bg-[#164d7c] text-[#b2c5d6]" : ""}`}
                               style={
                                 transaction.type !== "TRANSFER" && categoryColor
                                   ? {
@@ -1764,24 +1847,30 @@ export function DashboardPage() {
                                 <CategoryIcon size={15} strokeWidth={1.9} />
                               )}
                             </span>
-                            <strong className="max-w-[220px] overflow-hidden text-ellipsis text-[12px] text-[#202823]">
+                            <strong className="max-w-[220px] overflow-hidden text-ellipsis text-[12px] text-[#fffffa]">
                               {transaction.description?.trim() || typeLabel}
                             </strong>
                           </div>
                         </td>
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           {dateLabel}
                         </td>
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           <span
-                            className={`dashboard-recent-type dashboard-recent-type--${transaction.type.toLowerCase()} inline-flex items-center rounded-md bg-[#f1f7f3] px-[7px] py-1 text-[10px] font-semibold text-[#347b67] ${transaction.type === "EXPENSE" ? "bg-[#f5f8e9] text-[#78932d]" : transaction.type === "TRANSFER" ? "bg-[#f0f3f5] text-[#687d8a]" : ""}`}
+                            className={`dashboard-recent-type dashboard-recent-type--${transaction.type.toLowerCase()} inline-flex items-center rounded-md bg-[#164d7c] px-[7px] py-1 text-[10px] font-semibold text-[#fffffa] ${
+                              transaction.type === "EXPENSE"
+                                ? "bg-[#baff29] !text-[#002a54]"
+                                : transaction.type === "TRANSFER"
+                                  ? "bg-[#164d7c] text-[#b2c5d6]"
+                                  : ""
+                            }`}
                           >
                             {typeLabel}
                           </span>
                         </td>
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           <strong
-                            className={`dashboard-recent-amount dashboard-recent-amount--${transaction.type.toLowerCase()} text-[12px] text-[#202823] tabular-nums ${transaction.type === "INCOME" ? "text-[#347b67]" : transaction.type === "EXPENSE" ? "text-[#a96659]" : ""}`}
+                            className={`dashboard-recent-amount dashboard-recent-amount--${transaction.type.toLowerCase()} text-[12px] text-[#fffffa] tabular-nums ${transaction.type === "INCOME" ? "text-[#fffffa]" : transaction.type === "EXPENSE" ? "text-[#fffffa]" : ""}`}
                           >
                             {transaction.type === "INCOME"
                               ? "+"
@@ -1794,9 +1883,13 @@ export function DashboardPage() {
                             )}
                           </strong>
                         </td>
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           <span
-                            className={`dashboard-recent-status dashboard-recent-status--${transaction.status.toLowerCase()} inline-flex items-center rounded-md bg-[#f1f7f3] px-[7px] py-1 text-[10px] font-semibold text-[#347b67] ${transaction.status === "VOIDED" ? "bg-[#fff1f1] text-[#ae4b4b]" : ""}`}
+                            className={`dashboard-recent-status dashboard-recent-status--${transaction.status.toLowerCase()} inline-flex items-center rounded-md bg-[#164d7c] px-[7px] py-1 text-[10px] font-semibold text-[#fffffa] ${
+                              transaction.status === "VOIDED"
+                                ? "bg-[#fff1f1] text-[#ae4b4b]"
+                                : ""
+                            }`}
                           >
                             {transaction.status === "ACTIVE"
                               ? "Aktif"
@@ -1805,9 +1898,9 @@ export function DashboardPage() {
                                 : transaction.status}
                           </span>
                         </td>
-                        <td className="h-11 whitespace-nowrap border-b border-[#f0f0f0] px-3 text-xs text-[#626a65] align-middle last:border-b-0">
+                        <td className="h-11 whitespace-nowrap border-b border-[#164d7c] px-3 text-xs text-[#d2dfeb] align-middle last:border-b-0">
                           <Link
-                            className="dashboard-recent-action text-[10px] font-bold text-[#347b67] no-underline hover:text-[#225d4d] hover:underline"
+                            className="dashboard-recent-action text-[10px] font-bold text-[#fffffa] no-underline hover:text-[#baff29] hover:underline"
                             to={`/transactions/${encodeURIComponent(transaction.id)}`}
                             aria-label={`Lihat transaksi ${transaction.description || typeLabel}`}
                           >
