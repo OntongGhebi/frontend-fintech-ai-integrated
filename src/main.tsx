@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles/tailwind.css";
 import "./styles/global.css";
+import "./styles/dark-theme.css";
 
 const rootElement = document.getElementById("root");
 
