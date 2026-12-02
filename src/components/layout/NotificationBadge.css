@@ -4,6 +4,20 @@
   position: relative;
 }
 
+#root .layout-notification-button.mobile-radial-notification,
+#root .layout-notification-button.mobile-radial-notification.is-active {
+  border-color: #293440 !important;
+  background: #11161d !important;
+  color: #baff29 !important;
+}
+
+#root .layout-notification-button.mobile-radial-notification:hover,
+#root .layout-notification-button.mobile-radial-notification:focus-visible {
+  border-color: #baff29 !important;
+  background: #baff29 !important;
+  color: #002a54 !important;
+}
+
 .topbar-notification-badge {
   position: absolute;
   top: -6px;
@@ -37,12 +51,14 @@
 
 @media (max-width: 640px) {
   .topbar-notification-badge {
-    top: -5px;
-    right: -5px;
+    top: -4px;
+    right: -4px;
 
-    min-width: 18px;
-    height: 18px;
+    min-width: 15px;
+    height: 15px;
 
-    font-size: 8px;
+    padding: 0 3px;
+    border-width: 1px;
+    font-size: 7px;
   }
 }

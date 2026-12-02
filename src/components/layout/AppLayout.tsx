@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -32,8 +32,12 @@ import {
 
 import { useAuth } from "../../contexts/AuthContext";
 import { GlobalSearch } from "./GlobalSearch";
-import { AIAssistantWidget } from "../ai-assistant/AIAssistantWidget";
+import {
+  AIAssistantWidget,
+  type AIAssistantWidgetHandle,
+} from "../ai-assistant/AIAssistantWidget";
 import { NotificationBell } from "./NotificationBell";
+import { MobileActionMenu } from "./MobileActionMenu";
 
 interface NavigationItem {
   label: string;
@@ -377,6 +381,8 @@ export function AppLayout() {
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const mobileActionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const assistantRef = useRef<AIAssistantWidgetHandle | null>(null);
 
   const [mobileNavState, setMobileNavState] = useState({
     pathname: location.pathname,
@@ -794,7 +800,10 @@ export function AppLayout() {
               className={[
                 "hidden h-[38px] w-[38px] shrink-0 items-center justify-center",
                 "rounded-[10px] border border-[#293440] bg-[#11161d] text-[#fffffa]",
+                "layout-mobile-menu-button",
                 "max-[900px]:inline-flex",
+                "max-[600px]:!h-[34px] max-[600px]:!w-[34px]",
+                "max-[380px]:!h-[30px] max-[380px]:!w-[30px]",
                 "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                 "focus-visible:outline-offset-2",
               ].join(" ")}
@@ -802,7 +811,7 @@ export function AppLayout() {
               aria-expanded={isMobileNavOpen}
               onClick={() => setIsMobileNavOpen((open) => !open)}
             >
-              <Menu size={21} aria-hidden="true" />
+              <Menu size={18} aria-hidden="true" />
             </button>
 
             <div className="flex min-w-0 max-w-full flex-[1_1_0%] flex-col gap-[2px]">
@@ -818,31 +827,37 @@ export function AppLayout() {
             </div>
           </div>
 
-          <div className="ml-auto flex w-max min-w-max max-w-none shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[6px] max-[600px]:gap-[5px] max-[380px]:gap-1">
+          <div className="ml-auto flex w-max min-w-max max-w-none shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[6px] max-[600px]:gap-[6px] max-[380px]:gap-1">
             {showTransactionActions && (
-              <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-1 max-[380px]:gap-[3px]">
+              <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-[6px] max-[380px]:gap-[5px] max-[600px]:hidden">
                 <Link
                   to="/transactions/transfer"
                   className={[
                     "inline-flex h-10 min-h-10 shrink-0 items-center justify-center",
                     "gap-[9px] whitespace-nowrap rounded-[10px]",
                     "border border-[#293440] bg-[#11161d] px-3",
-                    "text-[12px] font-semibold text-[#d3dee7] no-underline",
-                    "hover:border-[#526579] hover:bg-[#1d2732] hover:text-[#fffffa]",
-                    "max-[600px]:!h-[38px] max-[600px]:!min-h-[38px]",
-                    "max-[600px]:!w-9 max-[600px]:!min-w-9 max-[600px]:!max-w-9",
-                    "max-[600px]:!flex-[0_0_36px] max-[600px]:!gap-0 max-[600px]:!p-0",
-                    "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
-                    "max-[380px]:!w-[30px] max-[380px]:!min-w-[30px]",
-                    "max-[380px]:!max-w-[30px] max-[380px]:!flex-[0_0_30px]",
+                    "text-[12px] font-semibold !text-[#b0c1d0] no-underline",
+                    "hover:border-[#526579] hover:bg-[#1d2732] hover:!text-[#b0c1d0]",
+                    "max-[600px]:!h-8 max-[600px]:!min-h-8",
+                    "max-[600px]:!w-8 max-[600px]:!min-w-8 max-[600px]:!max-w-8",
+                    "max-[600px]:!flex-[0_0_32px] max-[600px]:!gap-0 max-[600px]:!p-0",
+                    "max-[380px]:!h-7 max-[380px]:!min-h-7",
+                    "max-[380px]:!w-7 max-[380px]:!min-w-7",
+                    "max-[380px]:!max-w-7 max-[380px]:!flex-[0_0_28px]",
                     "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
                   ].join(" ")}
                   aria-label="Transfer dana antar rekening"
                   title="Transfer dana"
                 >
-                  <ArrowLeftRight size={17} aria-hidden="true" />
-                  <span className="max-[600px]:hidden">Transfer</span>
+                  <ArrowLeftRight
+                    size={17}
+                    className="!text-[#baff29]"
+                    aria-hidden="true"
+                  />
+                  <span className="!text-[#b0c1d0] max-[600px]:hidden">
+                    Transfer
+                  </span>
                 </Link>
 
                 <Link
@@ -854,12 +869,12 @@ export function AppLayout() {
                     "text-[12px] font-semibold text-[#002a54] no-underline",
                     "shadow-[0_2px_10px_rgb(186_255_41_/_14%)]",
                     "hover:border-[#d0ff68] hover:bg-[#d0ff68] hover:text-[#002a54]",
-                    "max-[600px]:!h-[38px] max-[600px]:!min-h-[38px]",
-                    "max-[600px]:!w-9 max-[600px]:!min-w-9 max-[600px]:!max-w-9",
-                    "max-[600px]:!flex-[0_0_36px] max-[600px]:!gap-0 max-[600px]:!p-0",
-                    "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
-                    "max-[380px]:!w-[30px] max-[380px]:!min-w-[30px]",
-                    "max-[380px]:!max-w-[30px] max-[380px]:!flex-[0_0_30px]",
+                    "max-[600px]:!h-8 max-[600px]:!min-h-8",
+                    "max-[600px]:!w-8 max-[600px]:!min-w-8 max-[600px]:!max-w-8",
+                    "max-[600px]:!flex-[0_0_32px] max-[600px]:!gap-0 max-[600px]:!p-0",
+                    "max-[380px]:!h-7 max-[380px]:!min-h-7",
+                    "max-[380px]:!w-7 max-[380px]:!min-w-7",
+                    "max-[380px]:!max-w-7 max-[380px]:!flex-[0_0_28px]",
                     "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
                   ].join(" ")}
@@ -870,7 +885,7 @@ export function AppLayout() {
                     className={[
                       "text-[19px] font-normal leading-none",
                       "max-[600px]:inline-flex max-[600px]:items-center",
-                      "max-[600px]:justify-center max-[600px]:text-[22px]",
+                      "max-[600px]:justify-center max-[600px]:text-[18px]",
                     ].join(" ")}
                     aria-hidden="true"
                   >
@@ -881,7 +896,7 @@ export function AppLayout() {
               </div>
             )}
 
-            <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-1 max-[380px]:gap-[3px]">
+            <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-[6px] max-[380px]:gap-[5px]">
               {/* Dark mode placeholder */}
               <button
                 type="button"
@@ -890,8 +905,8 @@ export function AppLayout() {
                   "whitespace-nowrap rounded-[9px] border border-[#293440]",
                   "bg-[#11161d] px-[11px] text-[11px] font-medium text-[#b0c1d0]",
                   "cursor-not-allowed opacity-75",
-                  "max-[820px]:!h-[38px] max-[820px]:!min-h-[38px]",
-                  "max-[820px]:!w-[38px] max-[820px]:!min-w-[38px]",
+                  "max-[820px]:!h-8 max-[820px]:!min-h-8",
+                  "max-[820px]:!w-8 max-[820px]:!min-w-8",
                   "max-[820px]:!p-0",
                   "max-[820px]:[&>span]:hidden",
                   "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
@@ -904,7 +919,7 @@ export function AppLayout() {
                 <Moon
                   size={19}
                   strokeWidth={1.8}
-                  className="shrink-0 text-[#baff29]"
+                  className="shrink-0 text-[#baff29] max-[820px]:!h-4 max-[820px]:!w-4"
                   aria-hidden="true"
                 />
                 <span>Dark mode</span>
@@ -913,7 +928,7 @@ export function AppLayout() {
                 </span>
               </button>
 
-              <NotificationBell />
+              <NotificationBell variant="topbar" />
 
               <NavLink
                 to="/settings"
@@ -931,13 +946,13 @@ export function AppLayout() {
                     "max-[900px]:!border-l-0 max-[900px]:!p-0",
                     "max-[900px]:[&_.layout-topbar-profile-copy]:!hidden",
                     "max-[900px]:[&>svg]:!hidden",
-                    "max-[600px]:!h-[38px] max-[600px]:!min-h-[38px]",
-                    "max-[600px]:!w-9 max-[600px]:!min-w-9",
-                    "max-[600px]:!max-w-9 max-[600px]:!flex-[0_0_36px]",
+                    "max-[600px]:!h-8 max-[600px]:!min-h-8",
+                    "max-[600px]:!w-8 max-[600px]:!min-w-8",
+                    "max-[600px]:!max-w-8 max-[600px]:!flex-[0_0_32px]",
                     "max-[600px]:!p-0",
-                    "max-[380px]:!h-[35px] max-[380px]:!min-h-[35px]",
-                    "max-[380px]:!w-8 max-[380px]:!min-w-8",
-                    "max-[380px]:!max-w-8 max-[380px]:!flex-[0_0_32px]",
+                    "max-[380px]:!h-7 max-[380px]:!min-h-7",
+                    "max-[380px]:!w-7 max-[380px]:!min-w-7",
+                    "max-[380px]:!max-w-7 max-[380px]:!flex-[0_0_28px]",
                     "hover:[&_.layout-topbar-profile-copy_strong]:text-[#baff29]",
                     "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
                     "focus-visible:outline-offset-2",
@@ -954,10 +969,10 @@ export function AppLayout() {
                     "layout-avatar layout-avatar-small grid h-[35px] w-[35px]",
                     "shrink-0 flex-[0_0_35px] place-items-center rounded-full",
                     "border border-[rgb(186_255_41_/_24%)] bg-[#0b3b64] text-[12px] font-bold text-[#baff29]",
-                    "max-[600px]:!h-[30px] max-[600px]:!w-[30px]",
-                    "max-[600px]:!min-w-[30px] max-[600px]:!flex-[0_0_30px]",
-                    "max-[380px]:!h-[27px] max-[380px]:!w-[27px]",
-                    "max-[380px]:!min-w-[27px] max-[380px]:!flex-[0_0_27px]",
+                    "max-[600px]:!h-[26px] max-[600px]:!w-[26px]",
+                    "max-[600px]:!min-w-[26px] max-[600px]:!flex-[0_0_26px]",
+                    "max-[380px]:!h-6 max-[380px]:!w-6",
+                    "max-[380px]:!min-w-6 max-[380px]:!flex-[0_0_24px]",
                     "max-[380px]:!text-[11px]",
                   ].join(" ")}
                   aria-hidden="true"
@@ -1002,7 +1017,15 @@ export function AppLayout() {
         </footer>
       </div>
 
-      <AIAssistantWidget />
+      <MobileActionMenu
+        triggerRef={mobileActionTriggerRef}
+        showTransactionActions={showTransactionActions}
+        onOpenAssistant={() => assistantRef.current?.open()}
+      />
+      <AIAssistantWidget
+        ref={assistantRef}
+        onMobileCloseFocus={() => mobileActionTriggerRef.current?.focus()}
+      />
     </div>
   );
 }
