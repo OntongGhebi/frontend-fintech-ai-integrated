@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import {
   AlertTriangle,
   CalendarDays,
@@ -14,13 +22,15 @@ import {
 } from "lucide-react";
 
 import { ApiRequestError, apiClient } from "../lib/api-client";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
+import { CustomSelect } from "../components/ui/CustomSelect";
 import {
   BudgetFormModal,
   type BudgetFormValues,
 } from "./budgets/BudgetFormModal";
-import { InputField, SelectField } from "../components/ui/FormControls";
-import "./BudgetsPage.css";
 import { BudgetAlertsPanel } from "./budgets/BudgetAlertsPanel";
+
+gsap.registerPlugin(useGSAP);
 
 type BudgetStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
 type BudgetPeriod = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
@@ -129,16 +139,29 @@ function getPerformanceStatusLabel(status: PerformanceStatus): string {
   }
 }
 
-function getPerformanceClass(status: PerformanceStatus): string {
-  switch (status) {
-    case "NEAR_LIMIT":
-      return "near-limit";
-    case "OVER_BUDGET":
-      return "over-budget";
-    default:
-      return "on-track";
-  }
-}
+const PERFORMANCE_STYLES: Record<
+  PerformanceStatus,
+  { fill: string; note: string }
+> = {
+  ON_TRACK: {
+    fill: "bg-[#7dd5a2]",
+    note: "text-[#a6e2bf]",
+  },
+  NEAR_LIMIT: {
+    fill: "bg-[#f3c66b]",
+    note: "text-[#f3c66b]",
+  },
+  OVER_BUDGET: {
+    fill: "bg-[#ff9292]",
+    note: "text-[#ffb4b4]",
+  },
+};
+
+const BUDGET_STATUS_STYLES: Record<BudgetStatus, string> = {
+  ACTIVE: "border-[#315d49] bg-[#11281d] text-[#a6e2bf]",
+  PAUSED: "border-[#755b2f] bg-[#2b2417] text-[#f3c66b]",
+  COMPLETED: "border-[#3c4651] bg-[#171e27] text-[#9bb2c4]",
+};
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
@@ -156,6 +179,15 @@ function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
 
   return "Terjadi kesalahan yang tidak diketahui.";
+}
+
+function isStatusFilter(value: string): value is StatusFilter {
+  return (
+    value === "ALL" ||
+    value === "ACTIVE" ||
+    value === "PAUSED" ||
+    value === "COMPLETED"
+  );
 }
 
 function parseBudgets(response: unknown): Budget[] {
@@ -199,6 +231,8 @@ function parsePerformance(response: unknown): BudgetPerformance[] {
 }
 
 export function BudgetsPage() {
+  const pageRef = useRef<HTMLElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [performance, setPerformance] = useState<BudgetPerformance[]>([]);
 
@@ -267,6 +301,68 @@ export function BudgetsPage() {
   useEffect(() => {
     void loadBudgets();
   }, [loadBudgets, reloadKey]);
+
+  useGSAP(
+    () => {
+      if (isLoading || hasPlayedEntranceRef.current) return;
+
+      hasPlayedEntranceRef.current = true;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        "[data-budget-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [isLoading] },
+  );
+
+  useGSAP(
+    () => {
+      if (!budgetToArchive) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const backdrop = pageRef.current?.querySelector<HTMLElement>(
+        "[data-budget-archive-backdrop]",
+      );
+      const dialog = pageRef.current?.querySelector<HTMLElement>(
+        "[data-budget-archive-dialog]",
+      );
+
+      if (!backdrop || !dialog) return;
+
+      gsap.fromTo(
+        backdrop,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.18, ease: "power2.out" },
+      );
+      gsap.fromTo(
+        dialog,
+        { autoAlpha: 0, y: 12, scale: 0.985 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.24,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    {
+      scope: pageRef,
+      dependencies: [budgetToArchive],
+      revertOnUpdate: true,
+    },
+  );
 
   const performanceByBudgetId = useMemo(
     () => new Map(performance.map((item) => [item.budgetId, item])),
@@ -382,50 +478,71 @@ export function BudgetsPage() {
   };
 
   return (
-    <main className="budgets-page">
-      <header className="budgets-page-header">
+    <main
+      ref={pageRef}
+      className="grid w-full min-w-0 content-start gap-6 text-[13px] leading-[1.5] text-[#fffffa] max-[600px]:gap-[18px]"
+    >
+      <header
+        data-budget-entrance
+        className="flex flex-wrap items-start justify-between gap-5 max-[650px]:flex-col"
+      >
         <div>
-          <span className="budgets-eyebrow">BUDGET MANAGEMENT</span>
-          <h1>Anggaran</h1>
-          <p>
+          <p className="mb-2 text-[10px] font-bold tracking-[0.12em] text-[#baff29]">
+            BUDGET MANAGEMENT
+          </p>
+          <h1 className="m-0 text-[clamp(25px,3vw,34px)] font-bold leading-[1.2] tracking-[-0.035em] text-[#fffffa]">
+            Anggaran
+          </h1>
+          <p className="mt-2.5 mb-0 max-w-[650px] text-[13px] leading-[1.7] text-[#9bb2c4]">
             Pantau batas pengeluaran, penggunaan anggaran, dan kondisi
             keuanganmu dalam satu halaman.
           </p>
         </div>
 
-        <div className="budgets-page-actions">
+        <div className="flex flex-wrap items-center justify-end gap-[10px] max-[650px]:w-full max-[650px]:[&>button]:flex-1 max-[480px]:flex-col max-[480px]:items-stretch">
           <button
             type="button"
-            className="budgets-refresh-button"
+            className="inline-flex min-h-[42px] items-center justify-center gap-[9px] rounded-[10px] border border-[#293440] bg-[#11161d] px-[14px] text-xs font-semibold text-[#b0c1d0] transition-colors hover:border-[#526579] hover:bg-[#171e27] hover:text-[#fffffa] disabled:cursor-wait disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[480px]:w-full"
             onClick={() => setReloadKey((value) => value + 1)}
             disabled={isRefreshing}
           >
             <RefreshCw
-              size={17}
-              className={isRefreshing ? "budgets-spin" : ""}
+              size={16}
+              className={
+                isRefreshing
+                  ? "animate-spin motion-reduce:animate-none"
+                  : ""
+              }
+              aria-hidden="true"
             />
             {isRefreshing ? "Memperbarui..." : "Perbarui data"}
           </button>
 
           <button
             type="button"
-            className="budgets-primary-button"
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#baff29] bg-[#baff29] px-[15px] text-xs font-semibold text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-[3px] max-[480px]:w-full"
             onClick={openCreateForm}
           >
-            <Plus size={17} />
+            <Plus size={17} aria-hidden="true" />
             <span>Buat budget</span>
           </button>
         </div>
       </header>
 
       {pageError && (
-        <section className="budgets-alert budgets-alert--error" role="alert">
-          <AlertTriangle size={19} />
+        <section
+          className="flex items-start gap-3 rounded-xl border border-[#6b3438] bg-[#2b171a] p-[14px_16px] text-[#ffb4b4]"
+          role="alert"
+        >
+          <AlertTriangle className="mt-0.5 shrink-0" size={19} aria-hidden="true" />
           <div>
-            <strong>Anggaran gagal dimuat</strong>
-            <p>{pageError}</p>
+            <strong className="block text-xs font-semibold">
+              Anggaran gagal dimuat
+            </strong>
+            <p className="mt-1 mb-0 text-xs leading-[1.6]">{pageError}</p>
             <button
               type="button"
+              className="mt-2 text-xs font-semibold underline underline-offset-2 hover:text-[#fffffa] focus-visible:outline-2 focus-visible:outline-[#ff9292] focus-visible:outline-offset-2"
               onClick={() => setReloadKey((value) => value + 1)}
             >
               Coba lagi
@@ -435,11 +552,16 @@ export function BudgetsPage() {
       )}
 
       {!pageError && performanceError && (
-        <section className="budgets-alert budgets-alert--warning" role="status">
-          <AlertTriangle size={19} />
+        <section
+          className="flex items-start gap-3 rounded-xl border border-[#755b2f] bg-[#2b2417] p-[14px_16px] text-[#f3c66b]"
+          role="status"
+        >
+          <AlertTriangle className="mt-0.5 shrink-0" size={19} aria-hidden="true" />
           <div>
-            <strong>Data penggunaan belum tersedia</strong>
-            <p>
+            <strong className="block text-xs font-semibold">
+              Data penggunaan belum tersedia
+            </strong>
+            <p className="mt-1 mb-0 text-xs leading-[1.6] text-[#d9c79d]">
               Daftar anggaran tetap tersedia, tetapi ringkasan pemakaian belum
               bisa ditampilkan. {performanceError}
             </p>
@@ -447,98 +569,154 @@ export function BudgetsPage() {
         </section>
       )}
 
-      <section className="budgets-summary-grid" aria-label="Ringkasan anggaran">
-        <article className="budgets-summary-card">
-          <div className="budgets-summary-icon budgets-summary-icon--primary">
-            <Wallet size={20} />
-          </div>
-          <span>Total batas anggaran aktif</span>
-          <strong>{formatCurrency(totalBudget)}</strong>
-          <small>{activeCount} anggaran aktif</small>
+      <section
+        className="grid grid-cols-4 gap-[15px] max-[1000px]:grid-cols-2 max-[650px]:gap-[10px] max-[390px]:grid-cols-1"
+        aria-label="Ringkasan anggaran"
+      >
+        <article
+          data-budget-entrance
+          className="grid min-w-0 gap-[10px] rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:gap-2 max-[650px]:p-4"
+        >
+          <span className="grid size-[38px] place-items-center rounded-[11px] bg-[rgb(186_255_41_/_10%)] text-[#baff29]">
+            <Wallet size={20} aria-hidden="true" />
+          </span>
+          <span className="text-[11px] leading-[1.5] text-[#9bb2c4]">
+            Total batas anggaran aktif
+          </span>
+          <strong className="max-w-full [overflow-wrap:anywhere] text-[clamp(15px,1.5vw,20px)] font-semibold tracking-[-0.035em] text-[#fffffa]">
+            <AnimatedNumberValue value={totalBudget} format={formatCurrency} />
+          </strong>
+          <small className="text-[10px] text-[#91a9bc]">
+            {activeCount} anggaran aktif
+          </small>
         </article>
 
-        <article className="budgets-summary-card">
-          <div className="budgets-summary-icon budgets-summary-icon--spent">
-            <CalendarDays size={20} />
-          </div>
-          <span>Total penggunaan terukur</span>
-          <strong>{formatCurrency(totalSpent)}</strong>
-          <small>Berdasarkan data performa backend</small>
+        <article
+          data-budget-entrance
+          className="grid min-w-0 gap-[10px] rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:gap-2 max-[650px]:p-4"
+        >
+          <span className="grid size-[38px] place-items-center rounded-[11px] bg-[#171e27] text-[#a8c8ed]">
+            <CalendarDays size={20} aria-hidden="true" />
+          </span>
+          <span className="text-[11px] leading-[1.5] text-[#9bb2c4]">
+            Total penggunaan terukur
+          </span>
+          <strong className="max-w-full [overflow-wrap:anywhere] text-[clamp(15px,1.5vw,20px)] font-semibold tracking-[-0.035em] text-[#fffffa]">
+            <AnimatedNumberValue value={totalSpent} format={formatCurrency} />
+          </strong>
+          <small className="text-[10px] text-[#91a9bc]">
+            Berdasarkan data performa backend
+          </small>
         </article>
 
-        <article className="budgets-summary-card">
-          <div className="budgets-summary-icon budgets-summary-icon--remaining">
-            <CircleCheck size={20} />
-          </div>
-          <span>Total sisa terukur</span>
-          <strong>{formatCurrency(totalRemaining)}</strong>
-          <small>Dari data performa anggaran</small>
+        <article
+          data-budget-entrance
+          className="grid min-w-0 gap-[10px] rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:gap-2 max-[650px]:p-4"
+        >
+          <span className="grid size-[38px] place-items-center rounded-[11px] bg-[rgb(186_255_41_/_10%)] text-[#baff29]">
+            <CircleCheck size={20} aria-hidden="true" />
+          </span>
+          <span className="text-[11px] leading-[1.5] text-[#9bb2c4]">
+            Total sisa terukur
+          </span>
+          <strong className="max-w-full [overflow-wrap:anywhere] text-[clamp(15px,1.5vw,20px)] font-semibold tracking-[-0.035em] text-[#fffffa]">
+            <AnimatedNumberValue
+              value={totalRemaining}
+              format={formatCurrency}
+            />
+          </strong>
+          <small className="text-[10px] text-[#91a9bc]">
+            Dari data performa anggaran
+          </small>
         </article>
 
-        <article className="budgets-summary-card">
-          <div className="budgets-summary-icon budgets-summary-icon--paused">
-            <Clock3 size={20} />
-          </div>
-          <span>Anggaran nonaktif sementara</span>
-          <strong>{pausedCount}</strong>
-          <small>{completedCount} anggaran selesai</small>
+        <article
+          data-budget-entrance
+          className="grid min-w-0 gap-[10px] rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:gap-2 max-[650px]:p-4"
+        >
+          <span className="grid size-[38px] place-items-center rounded-[11px] bg-[#2b2417] text-[#f3c66b]">
+            <Clock3 size={20} aria-hidden="true" />
+          </span>
+          <span className="text-[11px] leading-[1.5] text-[#9bb2c4]">
+            Anggaran nonaktif sementara
+          </span>
+          <strong className="text-[clamp(18px,2vw,24px)] font-semibold tracking-[-0.035em] text-[#fffffa]">
+            <AnimatedNumberValue
+              value={pausedCount}
+              format={(value) => Math.round(value).toLocaleString("id-ID")}
+            />
+          </strong>
+          <small className="text-[10px] text-[#91a9bc]">
+            {completedCount} anggaran selesai
+          </small>
         </article>
       </section>
 
-      <section className="budgets-list-panel">
-        <div className="budgets-list-heading">
+      <section
+        data-budget-entrance
+        className="min-w-0 rounded-[15px] border border-[#293440] bg-[#11161d] p-[22px] shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:p-[14px]"
+      >
+        <div className="flex items-center justify-between gap-[14px]">
           <div>
-            <h2>Daftar anggaran</h2>
-            <p>
+            <h2 className="m-0 text-[15px] font-bold tracking-[-0.025em] text-[#fffffa]">
+              Daftar anggaran
+            </h2>
+            <p className="mt-1.5 mb-0 text-xs text-[#9bb2c4]">
               {filteredBudgets.length} dari {budgets.length} anggaran
             </p>
           </div>
         </div>
 
-        <div className="budgets-list-toolbar">
-          <label className="budgets-search">
-            <Search size={18} aria-hidden="true" />
-            <span className="budgets-visually-hidden">Cari anggaran</span>
-            <InputField
+        <div className="my-[18px] flex items-end gap-[13px] max-[900px]:flex-col max-[900px]:items-stretch">
+          <label className="flex min-h-[41px] min-w-0 flex-1 items-center gap-[10px] rounded-[10px] border border-[#34404d] bg-[#0b1016] px-3 text-[#91a9bc] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)]">
+            <Search size={17} aria-hidden="true" />
+            <span className="sr-only">Cari anggaran</span>
+            <input
               type="search"
+              className="h-[39px] min-w-0 flex-1 border-0 bg-transparent text-xs text-[#fffffa] outline-none placeholder:text-[#657687]"
+              style={{ outline: "none" }}
               placeholder="Cari nama atau kategori..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
 
-          <label className="budgets-status-filter">
-            <span>Status</span>
-            <SelectField
-              value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(event.target.value as StatusFilter)
-              }
-            >
-              <option value="ALL">Semua status</option>
-              <option value="ACTIVE">Aktif</option>
-              <option value="PAUSED">Dijeda</option>
-              <option value="COMPLETED">Selesai</option>
-            </SelectField>
-          </label>
+          <CustomSelect
+            id="budget-status-filter"
+            label="Status"
+            className="min-w-[175px] [&>label]:text-[11px] [&>label]:font-medium [&>label]:text-[#9bb2c4] max-[900px]:w-full"
+            value={statusFilter}
+            options={[
+              { value: "ALL", label: "Semua status" },
+              { value: "ACTIVE", label: "Aktif" },
+              { value: "PAUSED", label: "Dijeda" },
+              { value: "COMPLETED", label: "Selesai" },
+            ]}
+            onChange={(value) => {
+              if (isStatusFilter(value)) setStatusFilter(value);
+            }}
+          />
         </div>
 
         {isLoading ? (
-          <div className="budgets-loading" role="status">
-            <span className="budgets-loading-spinner" />
-            <p>Memuat data anggaran...</p>
+          <div
+            className="flex min-h-[220px] flex-col items-center justify-center gap-[10px] py-7 text-center text-[#9bb2c4]"
+            role="status"
+          >
+            <span className="size-[29px] animate-spin rounded-full border-[3px] border-[#293440] border-t-[#baff29] motion-reduce:animate-none" />
+            <p className="m-0 text-xs">Memuat data anggaran...</p>
           </div>
         ) : !pageError && filteredBudgets.length === 0 ? (
-          <div className="budgets-empty-state">
-            <div className="budgets-empty-icon">
-              <Wallet size={25} />
-            </div>
-            <h3>
+          <div className="flex min-h-[220px] flex-col items-center justify-center gap-[10px] py-7 text-center">
+            <span className="grid size-[54px] place-items-center rounded-[16px] border border-[rgb(186_255_41_/_20%)] bg-[rgb(186_255_41_/_8%)] text-[#baff29]">
+              <Wallet size={25} aria-hidden="true" />
+            </span>
+            <h3 className="m-0 text-sm font-semibold text-[#fffffa]">
               {budgets.length === 0
                 ? "Belum ada anggaran"
                 : "Anggaran tidak ditemukan"}
             </h3>
-            <p>
+            <p className="m-0 max-w-[430px] text-xs leading-[1.7] text-[#9bb2c4]">
               {budgets.length === 0
                 ? "Anggaran yang kamu buat nantinya akan ditampilkan di sini beserta progres penggunaannya."
                 : "Coba ubah kata pencarian atau filter status."}
@@ -546,7 +724,7 @@ export function BudgetsPage() {
             {budgets.length > 0 && (
               <button
                 type="button"
-                className="budgets-secondary-button"
+                className="mt-1 inline-flex min-h-9 items-center justify-center rounded-[9px] border border-[#293440] bg-[#171e27] px-3 text-xs font-semibold text-[#b0c1d0] hover:border-[#526579] hover:text-[#fffffa] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                 onClick={() => {
                   setSearch("");
                   setStatusFilter("ALL");
@@ -557,50 +735,62 @@ export function BudgetsPage() {
             )}
           </div>
         ) : (
-          <div className="budgets-card-list">
+          <div className="grid grid-cols-2 gap-[15px] max-[1000px]:grid-cols-1">
             {filteredBudgets.map((budget) => {
               const item = performanceByBudgetId.get(budget.id);
               const usage = item ? getUsage(item.usagePercentage) : null;
               const progressWidth = usage === null ? 0 : Math.min(100, usage);
-              const performanceClass = item
-                ? getPerformanceClass(item.status)
-                : "unknown";
+              const performanceStyle = item
+                ? PERFORMANCE_STYLES[item.status]
+                : null;
               const period = PERIOD_LABELS[budget.period] ?? budget.period;
               const statusLabel = STATUS_LABELS[budget.status] ?? budget.status;
 
               return (
-                <article className="budgets-item" key={budget.id}>
-                  <div className="budgets-item-top">
-                    <div className="budgets-item-title">
-                      <h3>{budget.name}</h3>
-                      <p>
+                <article
+                  data-budget-entrance
+                  className="flex min-w-0 flex-col gap-[17px] rounded-[14px] border border-[#293440] bg-[#0d1218] p-[18px] transition-[border-color,box-shadow] hover:border-[#526579] hover:shadow-[0_8px_22px_rgb(0_0_0_/_20%)] max-[650px]:gap-[14px] max-[650px]:p-[14px]"
+                  key={budget.id}
+                >
+                  <div className="flex items-start justify-between gap-3 max-[650px]:flex-wrap">
+                    <div className="min-w-0">
+                      <h3 className="m-0 [overflow-wrap:anywhere] text-sm font-semibold leading-[1.45] text-[#fffffa]">
+                        {budget.name}
+                      </h3>
+                      <p className="mt-1 mb-0 text-[11px] text-[#9bb2c4]">
                         {budget.category?.name ?? "Semua kategori"} · {period}
                       </p>
                     </div>
 
                     <span
-                      className={`budgets-status-badge budgets-status-badge--${budget.status.toLowerCase()}`}
+                      className={`shrink-0 rounded-full border px-[9px] py-[5px] text-[10px] font-semibold ${BUDGET_STATUS_STYLES[budget.status]}`}
                     >
                       {statusLabel}
                     </span>
                   </div>
 
-                  <div className="budgets-item-amount-row">
-                    <div>
-                      <span>Batas anggaran</span>
-                      <strong>{formatCurrency(budget.amount)}</strong>
+                  <div className="flex justify-between gap-3">
+                    <div className="grid min-w-0 gap-1.5">
+                      <span className="text-[10px] text-[#9bb2c4]">
+                        Batas anggaran
+                      </span>
+                      <strong className="text-xs font-semibold text-[#fffffa]">
+                        {formatCurrency(budget.amount)}
+                      </strong>
                     </div>
-                    <div className="budgets-item-spent">
-                      <span>Terpakai</span>
-                      <strong>
+                    <div className="grid min-w-0 gap-1.5 text-right">
+                      <span className="text-[10px] text-[#9bb2c4]">
+                        Terpakai
+                      </span>
+                      <strong className="text-xs font-semibold text-[#fffffa]">
                         {item ? formatCurrency(item.actualAmount) : "—"}
                       </strong>
                     </div>
                   </div>
 
-                  <div className="budgets-progress-label">
+                  <div className="flex justify-between gap-3 text-[10px] text-[#9bb2c4]">
                     <span>Penggunaan anggaran</span>
-                    <strong>
+                    <strong className="text-right font-semibold text-[#d3dee7]">
                       {usage === null
                         ? "Belum tersedia"
                         : `${new Intl.NumberFormat("id-ID", {
@@ -610,7 +800,7 @@ export function BudgetsPage() {
                   </div>
 
                   <div
-                    className="budgets-progress-track"
+                    className="h-2 overflow-hidden rounded-full bg-[#1d2732]"
                     role="progressbar"
                     aria-label={`Penggunaan anggaran ${budget.name}`}
                     aria-valuemin={0}
@@ -618,13 +808,15 @@ export function BudgetsPage() {
                     aria-valuenow={progressWidth}
                   >
                     <div
-                      className={`budgets-progress-fill budgets-progress-fill--${performanceClass}`}
+                      className={`h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${
+                        performanceStyle?.fill ?? "bg-[#71808e]"
+                      }`}
                       style={{ width: `${progressWidth}%` }}
                     />
                   </div>
 
-                  <div className="budgets-item-bottom">
-                    <span>
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[10px] leading-[1.5] text-[#91a9bc] max-[650px]:flex-col">
+                    <span className="max-w-full [overflow-wrap:anywhere]">
                       {item
                         ? `Sisa terukur: ${formatCurrency(item.remainingAmount)}`
                         : "Data penggunaan belum tersedia"}
@@ -637,34 +829,38 @@ export function BudgetsPage() {
 
                   {item && (
                     <div
-                      className={`budgets-performance-note budgets-performance-note--${performanceClass}`}
+                      className={`flex flex-wrap items-center gap-2 text-[10px] font-semibold ${
+                        performanceStyle?.note ?? "text-[#9bb2c4]"
+                      }`}
                     >
-                      <span className="budgets-performance-dot" />
+                      <span className="size-[7px] rounded-full bg-current" />
                       {getPerformanceStatusLabel(item.status)}
-                      <span>{item.transactionCount} transaksi terhitung</span>
+                      <span className="ml-auto font-normal text-[#9bb2c4]">
+                        {item.transactionCount} transaksi terhitung
+                      </span>
                     </div>
                   )}
 
-                  <div className="budgets-item-actions">
+                  <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-[#293440] pt-3">
                     <button
                       type="button"
-                      className="budgets-edit-button"
+                      className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[9px] border border-[#293440] bg-[#171e27] px-[11px] text-[11px] font-semibold text-[#b0c1d0] transition-colors hover:border-[#baff29] hover:bg-[rgb(186_255_41_/_10%)] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                       aria-label={`Edit budget ${budget.name}`}
                       onClick={() => openEditForm(budget)}
                     >
-                      <Pencil size={15} />
+                      <Pencil size={14} aria-hidden="true" />
                       <span>Edit</span>
                     </button>
 
                     <button
                       type="button"
-                      className="budgets-archive-button"
-                      aria-label={`Archive budget ${budget.name}`}
+                      className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[9px] border border-[#3c2d31] bg-[#21171a] px-[11px] text-[11px] font-semibold text-[#e99898] transition-colors hover:border-[#e5484d] hover:bg-[rgb(229_72_77_/_14%)] hover:text-[#ffb4b4] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#ff9292] focus-visible:outline-offset-2"
+                      aria-label={`Arsipkan budget ${budget.name}`}
                       onClick={() => openArchiveConfirmation(budget)}
                       disabled={isArchiving}
                     >
-                      <Archive size={15} />
-                      <span>Archive</span>
+                      <Archive size={14} aria-hidden="true" />
+                      <span>Arsipkan</span>
                     </button>
                   </div>
                   <BudgetAlertsPanel
@@ -688,7 +884,9 @@ export function BudgetsPage() {
 
       {budgetToArchive && (
         <div
-          className="budget-archive-overlay"
+          data-budget-archive-backdrop
+          className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[rgb(4_7_10_/_72%)] p-5 backdrop-blur-[4px] max-[480px]:p-3"
+          role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !isArchiving) {
               closeArchiveConfirmation();
@@ -696,47 +894,57 @@ export function BudgetsPage() {
           }}
         >
           <section
-            className="budget-archive-dialog"
+            data-budget-archive-dialog
+            className="w-full max-w-[440px] rounded-[15px] border border-[#293440] bg-[#11161d] p-6 text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_48%)] max-[480px]:p-[18px]"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="budget-archive-title"
             aria-describedby="budget-archive-description"
           >
-            <div className="budget-archive-heading">
-              <div className="budget-archive-icon">
-                <Archive size={20} />
-              </div>
+            <div className="mb-[18px] flex items-center justify-between">
+              <span className="grid size-11 place-items-center rounded-xl border border-[#6b3438] bg-[#2b171a] text-[#ff9292]">
+                <Archive size={20} aria-hidden="true" />
+              </span>
 
               <button
                 type="button"
-                className="budget-archive-close"
+                className="grid size-9 place-items-center rounded-full border border-[#293440] bg-[#171e27] text-[#b0c1d0] transition-colors hover:border-[#526579] hover:text-[#fffffa] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
                 onClick={closeArchiveConfirmation}
                 disabled={isArchiving}
                 aria-label="Tutup dialog"
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            <h2 id="budget-archive-title">Arsipkan budget?</h2>
+            <h2 id="budget-archive-title" className="mb-2 text-base font-semibold">
+              Arsipkan budget?
+            </h2>
 
-            <p id="budget-archive-description">
+            <p
+              id="budget-archive-description"
+              className="m-0 text-xs leading-[1.7] text-[#9bb2c4]"
+            >
               Kamu akan mengarsipkan budget{" "}
-              <strong>{budgetToArchive.name}</strong>. Tindakan ini tidak
-              menghapus data secara permanen. Pastikan kamu ingin melanjutkan.
+              <strong className="text-[#d3dee7]">{budgetToArchive.name}</strong>.
+              Tindakan ini tidak menghapus data secara permanen. Pastikan kamu
+              ingin melanjutkan.
             </p>
 
             {archiveError && (
-              <div className="budget-archive-error" role="alert">
-                <AlertTriangle size={17} />
+              <div
+                className="mt-4 flex items-start gap-2 rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-3 text-xs leading-[1.5] text-[#ffb4b4]"
+                role="alert"
+              >
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{archiveError}</span>
               </div>
             )}
 
-            <div className="budget-archive-actions">
+            <div className="mt-6 flex justify-end gap-[10px] border-t border-[#293440] pt-4 max-[480px]:flex-col-reverse">
               <button
                 type="button"
-                className="budget-archive-cancel"
+                className="min-h-10 rounded-[9px] border border-[#293440] bg-[#171e27] px-[14px] text-xs font-semibold text-[#b0c1d0] transition-colors hover:border-[#526579] hover:text-[#fffffa] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[480px]:w-full"
                 onClick={closeArchiveConfirmation}
                 disabled={isArchiving}
               >
@@ -745,18 +953,18 @@ export function BudgetsPage() {
 
               <button
                 type="button"
-                className="budget-archive-confirm"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#e5484d] bg-[#e5484d] px-[14px] text-xs font-semibold text-[#1a0809] transition-colors hover:border-[#ff767a] hover:bg-[#ff767a] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#ff9292] focus-visible:outline-offset-2 max-[480px]:w-full"
                 onClick={() => void handleArchiveBudget()}
                 disabled={isArchiving}
               >
                 {isArchiving ? (
                   <>
-                    <span className="budget-archive-spinner" />
+                    <span className="size-[15px] animate-spin rounded-full border-2 border-[rgb(26_8_9_/_35%)] border-t-[#1a0809] motion-reduce:animate-none" />
                     Mengarsipkan...
                   </>
                 ) : (
                   <>
-                    <Archive size={16} />
+                    <Archive size={15} aria-hidden="true" />
                     Arsipkan budget
                   </>
                 )}

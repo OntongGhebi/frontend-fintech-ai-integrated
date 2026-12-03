@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, LoaderCircle, X } from "lucide-react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 
 import { ApiRequestError, apiClient } from "../../lib/api-client";
-import { InputField, SelectField } from "../../components/ui/FormControls";
-import "./BudgetFormModal.css";
+import { CustomSelect } from "../../components/ui/CustomSelect";
+
+gsap.registerPlugin(useGSAP);
 
 export type BudgetPeriod = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
 
@@ -55,6 +58,10 @@ const PERIOD_OPTIONS: Array<{ value: BudgetPeriod; label: string }> = [
   { value: "YEARLY", label: "Tahunan" },
   { value: "CUSTOM", label: "Periode khusus" },
 ];
+
+function isBudgetPeriod(value: string): value is BudgetPeriod {
+  return PERIOD_OPTIONS.some((option) => option.value === value);
+}
 
 function todayLocal(): string {
   const date = new Date();
@@ -161,6 +168,7 @@ export function BudgetFormModal({
   onSaved,
 }: BudgetFormModalProps) {
   const isEditing = Boolean(budget?.id);
+  const modalRef = useRef<HTMLDivElement | null>(null);
 
   const [form, setForm] = useState<FormState>(() => getInitialForm(budget));
   const [categories, setCategories] = useState<BudgetFormCategory[]>([]);
@@ -168,6 +176,40 @@ export function BudgetFormModal({
   const [categoryError, setCategoryError] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useGSAP(
+    () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const backdrop = modalRef.current?.querySelector<HTMLElement>(
+        "[data-budget-form-backdrop]",
+      );
+      const panel = modalRef.current?.querySelector<HTMLElement>(
+        "[data-budget-form-panel]",
+      );
+
+      if (!backdrop || !panel) return;
+
+      gsap.fromTo(
+        backdrop,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.18, ease: "power2.out" },
+      );
+      gsap.fromTo(
+        panel,
+        { autoAlpha: 0, y: 12, scale: 0.985 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.24,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: modalRef },
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -269,7 +311,9 @@ export function BudgetFormModal({
 
   return (
     <div
-      className="budget-form-overlay"
+      ref={modalRef}
+      data-budget-form-backdrop
+      className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[rgb(4_7_10_/_72%)] p-6 backdrop-blur-[4px] max-[560px]:items-end max-[560px]:p-0"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) {
@@ -278,47 +322,61 @@ export function BudgetFormModal({
       }}
     >
       <section
-        className="budget-form-modal"
+        data-budget-form-panel
+        className="flex max-h-[min(90dvh,780px)] w-full max-w-[560px] min-h-0 flex-col overflow-hidden rounded-[15px] border border-[#293440] bg-[#11161d] text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_48%)] overscroll-contain max-[560px]:max-h-[92dvh] max-[560px]:max-w-none max-[560px]:rounded-t-[17px] max-[560px]:rounded-b-none"
         role="dialog"
         aria-modal="true"
         aria-labelledby="budget-form-title"
       >
-        <header className="budget-form-header">
+        <header className="flex shrink-0 items-start justify-between gap-[18px] border-b border-[#293440] px-[23px] pt-[21px] pb-[17px] max-[560px]:gap-3 max-[560px]:px-[17px] max-[560px]:pt-[18px] max-[560px]:pb-[15px]">
           <div>
-            <span className="budget-form-eyebrow">MANAJEMEN ANGGARAN</span>
-            <h2 id="budget-form-title">
+            <span className="block text-[9px] font-bold tracking-[0.12em] text-[#baff29]">
+              MANAJEMEN ANGGARAN
+            </span>
+            <h2
+              id="budget-form-title"
+              className="mt-[7px] mb-[5px] text-[17px] font-semibold tracking-[-0.035em] text-[#fffffa]"
+            >
               {isEditing ? "Edit budget" : "Buat budget baru"}
             </h2>
-            <p>
+            <p className="m-0 max-w-[420px] text-[11px] leading-[1.7] text-[#9bb2c4]">
               Atur batas pengeluaran agar kondisi keuangan tetap terkontrol.
             </p>
           </div>
 
           <button
             type="button"
-            className="budget-form-close"
+            className="grid size-[34px] shrink-0 place-items-center rounded-full border border-[#293440] bg-[#171e27] text-[#b0c1d0] transition-colors hover:border-[#526579] hover:bg-[#1d2732] hover:text-[#fffffa] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
             aria-label="Tutup formulir"
             onClick={onClose}
             disabled={saving}
           >
-            <X size={20} />
+            <X size={18} aria-hidden="true" />
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[23px] pt-5 pb-[22px] max-[560px]:px-[17px] max-[560px]:pt-[17px] max-[560px]:pb-[max(18px,env(safe-area-inset-bottom))]"
+          onSubmit={handleSubmit}
+          noValidate
+        >
           {formError && (
-            <div className="budget-form-error" role="alert">
-              <AlertCircle size={18} />
+            <div
+              className="mb-4 flex items-start gap-2 rounded-[9px] border border-[#6b3438] bg-[#2b171a] p-3 text-xs leading-[1.6] text-[#ffb4b4]"
+              role="alert"
+            >
+              <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>{formError}</span>
             </div>
           )}
 
-          <div className="budget-form-field">
-            <label htmlFor="budget-name">Nama budget</label>
-            <InputField
+          <label className="mb-4 grid min-w-0 gap-[7px] text-[11px] font-medium leading-[1.5] text-[#d3dee7]">
+            <span>Nama budget</span>
+            <input
               id="budget-name"
               name="name"
               type="text"
+              className="min-h-[41px] w-full min-w-0 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[11px] text-[11px] font-normal text-[#fffffa] outline-none transition-[border-color,box-shadow,background] placeholder:text-[#657687] focus:border-[#baff29] focus:bg-[#111820] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)] disabled:cursor-not-allowed disabled:opacity-55"
               value={form.name}
               onChange={(event) => updateField("name", event.target.value)}
               placeholder="Contoh: Kebutuhan bulanan"
@@ -327,17 +385,22 @@ export function BudgetFormModal({
               required
               disabled={saving}
             />
-            <span className="budget-form-hint">Maksimal 100 karakter.</span>
-          </div>
+            <small className="text-[10px] font-normal leading-[1.6] text-[#91a9bc]">
+              Maksimal 100 karakter.
+            </small>
+          </label>
 
-          <div className="budget-form-field">
-            <label htmlFor="budget-amount">Batas pengeluaran (IDR)</label>
-            <div className="budget-form-amount">
-              <span>Rp</span>
-              <InputField
+          <label className="mb-4 grid min-w-0 gap-[7px] text-[11px] font-medium leading-[1.5] text-[#d3dee7]">
+            <span>Batas pengeluaran (IDR)</span>
+            <div className="flex min-h-[41px] min-w-0 items-center overflow-hidden rounded-[9px] border border-[#34404d] bg-[#0b1016] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)]">
+              <span className="shrink-0 pl-3 text-[11px] font-semibold text-[#9bb2c4]">
+                Rp
+              </span>
+              <input
                 id="budget-amount"
                 name="amount"
                 type="number"
+                className="min-h-[39px] w-full min-w-0 border-0 bg-transparent px-[11px] pl-2 text-[11px] font-normal text-[#fffffa] outline-none placeholder:text-[#657687]"
                 inputMode="decimal"
                 min="0.0001"
                 step="0.0001"
@@ -348,38 +411,33 @@ export function BudgetFormModal({
                 disabled={saving}
               />
             </div>
-            <span className="budget-form-hint">
+            <small className="text-[10px] font-normal leading-[1.6] text-[#91a9bc]">
               Masukkan nominal tanpa pemisah ribuan.
-            </span>
-          </div>
+            </small>
+          </label>
 
-          <div className="budget-form-field">
-            <label htmlFor="budget-period">Periode</label>
-            <SelectField
+          <div className="mb-4">
+            <CustomSelect
               id="budget-period"
-              name="period"
+              label="Periode"
               value={form.period}
-              onChange={(event) =>
-                updateField("period", event.target.value as BudgetPeriod)
-              }
+              options={PERIOD_OPTIONS}
+              onChange={(value) => {
+                if (isBudgetPeriod(value)) updateField("period", value);
+              }}
               required
               disabled={saving}
-            >
-              {PERIOD_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </SelectField>
+            />
           </div>
 
-          <div className="budget-form-dates">
-            <div className="budget-form-field">
-              <label htmlFor="budget-start-date">Tanggal mulai</label>
-              <InputField
+          <div className="grid grid-cols-2 gap-[13px] max-[560px]:grid-cols-1 max-[560px]:gap-0">
+            <label className="mb-4 grid min-w-0 gap-[7px] text-[11px] font-medium leading-[1.5] text-[#d3dee7]">
+              <span>Tanggal mulai</span>
+              <input
                 id="budget-start-date"
                 name="startDate"
                 type="date"
+                className="min-h-[41px] w-full min-w-0 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[11px] text-[11px] font-normal text-[#fffffa] outline-none transition-[border-color,box-shadow,background] focus:border-[#baff29] focus:bg-[#111820] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)] disabled:cursor-not-allowed disabled:opacity-55"
                 value={form.startDate}
                 onChange={(event) =>
                   updateField("startDate", event.target.value)
@@ -387,69 +445,74 @@ export function BudgetFormModal({
                 required
                 disabled={saving}
               />
-            </div>
+            </label>
 
-            <div className="budget-form-field">
-              <label htmlFor="budget-end-date">
-                Tanggal selesai
-                <span className="budget-form-optional">Opsional</span>
-              </label>
-              <InputField
+            <label className="mb-4 grid min-w-0 gap-[7px] text-[11px] font-medium leading-[1.5] text-[#d3dee7]">
+              <span>
+                Tanggal selesai{" "}
+                <span className="text-[10px] font-normal text-[#91a9bc]">
+                  (Opsional)
+                </span>
+              </span>
+              <input
                 id="budget-end-date"
                 name="endDate"
                 type="date"
+                className="min-h-[41px] w-full min-w-0 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[11px] text-[11px] font-normal text-[#fffffa] outline-none transition-[border-color,box-shadow,background] focus:border-[#baff29] focus:bg-[#111820] focus:ring-[3px] focus:ring-[rgb(186_255_41_/_12%)] disabled:cursor-not-allowed disabled:opacity-55"
                 min={form.startDate || undefined}
                 value={form.endDate}
                 onChange={(event) => updateField("endDate", event.target.value)}
                 disabled={saving}
               />
-            </div>
+            </label>
           </div>
 
-          <div className="budget-form-field">
-            <label htmlFor="budget-category">Kategori pengeluaran</label>
-            <SelectField
+          <div className="mb-4">
+            <CustomSelect
               id="budget-category"
-              name="categoryId"
+              label="Kategori pengeluaran"
               value={form.categoryId}
+              options={[
+                { value: "", label: "Semua kategori" },
+                ...categories.map((category) => ({
+                  value: category.id,
+                  label: category.name,
+                })),
+              ]}
+              placeholder="Pilih kategori"
               onChange={(event) =>
-                updateField("categoryId", event.target.value)
+                updateField("categoryId", event)
               }
               disabled={saving || loadingCategories}
-            >
-              <option value="">Semua kategori</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </SelectField>
+            />
 
             {loadingCategories && (
-              <span className="budget-form-hint">Memuat kategori...</span>
+              <small className="mt-2 block text-[10px] text-[#91a9bc]">
+                Memuat kategori...
+              </small>
             )}
 
             {!loadingCategories && categoryError && (
-              <span className="budget-form-inline-error" role="status">
+              <p className="mt-2 mb-0 text-[10px] leading-[1.6] text-[#f3c66b]" role="status">
                 {categoryError} Anda masih dapat menyimpan budget tanpa
                 kategori.
-              </span>
+              </p>
             )}
 
             {!loadingCategories &&
               !categoryError &&
               categories.length === 0 && (
-                <span className="budget-form-hint">
+                <small className="mt-2 block text-[10px] leading-[1.6] text-[#91a9bc]">
                   Belum ada kategori pengeluaran aktif. Budget tetap dapat
                   dibuat tanpa kategori.
-                </span>
+                </small>
               )}
           </div>
 
-          <footer className="budget-form-footer">
+          <footer className="sticky bottom-[-22px] mt-auto flex shrink-0 justify-end gap-[9px] border-t border-[#293440] bg-[#11161d] pt-[15px] max-[560px]:bottom-[calc(-1*max(18px,env(safe-area-inset-bottom)))] max-[560px]:pt-[13px]">
             <button
               type="button"
-              className="budget-form-button secondary"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#293440] bg-[#171e27] px-[14px] text-[11px] font-semibold text-[#b0c1d0] transition-colors hover:border-[#526579] hover:bg-[#1d2732] hover:text-[#fffffa] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[560px]:flex-1 max-[560px]:px-[10px]"
               onClick={onClose}
               disabled={saving}
             >
@@ -458,12 +521,16 @@ export function BudgetFormModal({
 
             <button
               type="submit"
-              className="budget-form-button primary"
+              className="inline-flex min-h-10 items-center justify-center gap-[7px] rounded-[9px] border border-[#baff29] bg-[#baff29] px-[14px] text-[11px] font-semibold text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[560px]:flex-1 max-[560px]:px-[10px]"
               disabled={saving}
             >
               {saving ? (
                 <>
-                  <LoaderCircle size={17} className="budget-form-spinner" />
+                  <LoaderCircle
+                    size={16}
+                    className="animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                   Menyimpan...
                 </>
               ) : isEditing ? (
