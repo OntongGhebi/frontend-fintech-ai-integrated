@@ -25,7 +25,6 @@ import {
 import gsap from "gsap";
 
 import { ApiRequestError, apiClient } from "../../lib/api-client";
-import "./AIAssistantWidget.css";
 
 gsap.registerPlugin(useGSAP);
 
@@ -243,7 +242,7 @@ export const AIAssistantWidget = forwardRef<
       );
 
       const contentSections = panel.querySelectorAll(
-        ".ai-widget-header, .ai-widget-conversation-bar, .ai-widget-composer, .ai-widget-footer",
+        "[data-ai-entrance]",
       );
       if (contentSections.length) {
         gsap.fromTo(
@@ -261,7 +260,7 @@ export const AIAssistantWidget = forwardRef<
         );
       }
 
-      const promptButtons = panel.querySelectorAll(".ai-widget-prompts > button");
+      const promptButtons = panel.querySelectorAll("[data-ai-prompt]");
       if (promptButtons.length) {
         gsap.fromTo(
           promptButtons,
@@ -292,7 +291,7 @@ export const AIAssistantWidget = forwardRef<
       }
 
       const messageElements =
-        messageListRef.current?.querySelectorAll(".ai-widget-message");
+        messageListRef.current?.querySelectorAll("[data-ai-message]");
       const latestMessage = messageElements?.[messageElements.length - 1];
 
       if (latestMessage) {
@@ -741,35 +740,58 @@ export const AIAssistantWidget = forwardRef<
         <section
           id="ai-assistant-widget-panel"
           ref={panelRef}
-          className={`ai-widget-panel ${isOpen ? "" : "pointer-events-none"}`}
+          className={[
+            "fixed right-[26px] bottom-[99px] z-[1199] flex h-[min(650px,calc(100dvh-125px))]",
+            "min-h-[360px] w-[min(430px,calc(100vw-32px))] flex-col overflow-hidden",
+            "rounded-[20px] border border-[#293440] bg-[#11161d] text-[#fffffa]",
+            "shadow-[0_24px_80px_rgb(0_0_0_/_48%),0_4px_16px_rgb(0_0_0_/_28%)]",
+            "[color-scheme:dark] [&_*]:box-border",
+            "max-[600px]:right-2 max-[600px]:bottom-[76px]",
+            "max-[600px]:h-[min(700px,calc(100dvh-91px))] max-[600px]:min-h-[320px]",
+            "max-[600px]:w-[calc(100vw-16px)] max-[600px]:rounded-[17px]",
+            isOpen ? "" : "pointer-events-none",
+          ].join(" ")}
           role="dialog"
           aria-modal="false"
           aria-hidden={!isOpen}
           aria-labelledby="ai-widget-title"
         >
-          <header className="ai-widget-header">
-            <div className="ai-widget-brand">
-              <span className="ai-widget-brand-icon">
-                <Sparkles size={19} />
+          <header
+            data-ai-entrance
+            className="flex shrink-0 items-center justify-between gap-3 bg-[linear-gradient(120deg,#080a0e,#11161d)] px-[18px] py-[17px] text-[#fffffa] max-[600px]:p-[14px]"
+          >
+            <div className="flex min-w-0 items-center gap-[11px]">
+              <span className="grid size-[39px] shrink-0 place-items-center rounded-[13px] border border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]">
+                <Sparkles size={19} aria-hidden="true" />
               </span>
 
               <div>
-                <h2 id="ai-widget-title">AI Assistant</h2>
-                <p>Asisten financial well-being pribadi Anda</p>
+                <h2
+                  id="ai-widget-title"
+                  className="m-0 text-[15px] font-bold tracking-[-0.2px]"
+                >
+                  AI Assistant
+                </h2>
+                <p className="mt-1 mb-0 text-[11px] text-[#b0c1d0]">
+                  Asisten financial well-being pribadi Anda
+                </p>
               </div>
             </div>
 
-            <div className="ai-widget-header-actions">
+            <div className="flex shrink-0 items-center gap-[5px]">
               <button
                 type="button"
-                className="ai-widget-icon-button"
+                className="grid size-[34px] place-items-center rounded-[10px] border border-[#293440] bg-[#171e27] text-[#fffffa] transition-colors hover:bg-[#1d2732] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px]"
                 title="Percakapan baru"
                 aria-label="Buat percakapan baru"
                 onClick={() => void handleNewConversation()}
                 disabled={isCreatingConversation || isSending}
               >
                 {isCreatingConversation ? (
-                  <LoaderCircle className="ai-widget-spin" size={17} />
+                  <LoaderCircle
+                    className="animate-spin motion-reduce:animate-none"
+                    size={17}
+                  />
                 ) : (
                   <Plus size={18} />
                 )}
@@ -777,17 +799,20 @@ export const AIAssistantWidget = forwardRef<
 
               <button
                 type="button"
-                className="ai-widget-icon-button"
+                className="grid size-[34px] place-items-center rounded-[10px] border border-[#293440] bg-[#171e27] text-[#fffffa] transition-colors hover:bg-[#1d2732] focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px]"
                 title="Tutup"
                 aria-label="Tutup AI Assistant"
                 onClick={closeAssistant}
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           </header>
 
-          <div className="ai-widget-conversation-bar">
+          <div
+            data-ai-entrance
+            className="relative z-[4] flex shrink-0 items-center gap-2 border-b border-[#293440] bg-[#0d1219] px-[13px] py-[10px] text-[#9bb2c4]"
+          >
             <MessageCircle size={15} aria-hidden="true" />
 
             <div
@@ -795,7 +820,7 @@ export const AIAssistantWidget = forwardRef<
               ref={conversationPickerRef}
             >
               <label
-                className="ai-widget-sr-only"
+                className="sr-only"
                 htmlFor="ai-widget-conversation"
               >
                 Pilih riwayat percakapan
@@ -812,6 +837,8 @@ export const AIAssistantWidget = forwardRef<
                   "font-semibold text-[#fffffa] cursor-pointer",
                   "transition-[border-color,background] duration-[140ms]",
                   "hover:border-[#526579] hover:bg-[#1d2732]",
+                  "focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)]",
+                  "focus-visible:outline-offset-[3px]",
                   "disabled:cursor-not-allowed disabled:opacity-60",
                   "motion-reduce:transition-none",
                   isConversationMenuOpen
@@ -968,14 +995,17 @@ export const AIAssistantWidget = forwardRef<
             {activeConversation && (
               <button
                 type="button"
-                className="ai-widget-delete-button"
+                className="grid size-[30px] shrink-0 place-items-center rounded-[9px] border border-[rgb(229_72_77_/_30%)] bg-[#171e27] text-[#ff9292] hover:bg-[rgb(229_72_77_/_10%)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px]"
                 aria-label="Hapus percakapan aktif"
                 title="Hapus percakapan"
                 onClick={() => void handleDeleteConversation()}
                 disabled={isDeletingConversation || isSending}
               >
                 {isDeletingConversation ? (
-                  <LoaderCircle className="ai-widget-spin" size={15} />
+                  <LoaderCircle
+                    className="animate-spin motion-reduce:animate-none"
+                    size={15}
+                  />
                 ) : (
                   <Trash2 size={15} />
                 )}
@@ -984,64 +1014,84 @@ export const AIAssistantWidget = forwardRef<
           </div>
 
           {error && (
-            <div className="ai-widget-error" role="alert">
-              <AlertCircle size={16} />
-              <span>{error}</span>
+            <div
+              className="mx-3 mt-[10px] flex shrink-0 items-start gap-2 rounded-[10px] border border-[rgb(229_72_77_/_28%)] bg-[rgb(229_72_77_/_8%)] p-[10px] text-[11px] leading-[1.55] text-[#ff9292]"
+              role="alert"
+            >
+              <AlertCircle size={16} className="mt-px shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{error}</span>
               <button
                 type="button"
+                className="grid size-[22px] shrink-0 place-items-center rounded-md border-0 bg-transparent text-inherit hover:bg-[rgb(229_72_77_/_14%)] focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px]"
                 aria-label="Tutup pesan error"
                 onClick={() => setError("")}
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           )}
 
           <div
-            className="ai-widget-messages"
+            data-ai-entrance
+            className="flex min-h-0 flex-1 flex-col gap-[14px] overflow-y-auto overscroll-contain px-[14px] py-[17px] [scroll-behavior:smooth] [scrollbar-color:#526579_#11161d] [scrollbar-width:thin] max-[600px]:px-[11px] max-[600px]:py-[14px]"
             ref={messageListRef}
             aria-live="polite"
             aria-label="Percakapan dengan AI"
           >
             {isLoadingMessages || isLoadingConversations ? (
-              <div className="ai-widget-state">
-                <LoaderCircle className="ai-widget-spin" size={22} />
+              <div className="flex flex-1 items-center justify-center gap-[9px] text-xs text-[#9bb2c4]">
+                <LoaderCircle
+                  className="animate-spin motion-reduce:animate-none"
+                  size={22}
+                />
                 <span>Menyiapkan percakapan...</span>
               </div>
             ) : messages.filter((message) => message.role !== "SYSTEM")
                 .length === 0 ? (
-              <div className="ai-widget-welcome">
-                <span className="ai-widget-welcome-icon">
-                  <Bot size={27} />
+              <div className="flex flex-1 flex-col items-center justify-center px-0 pt-[9px] pb-4 text-center [@media(max-height:650px)_and_(min-width:601px)]:justify-start">
+                <span className="grid size-14 place-items-center rounded-[18px] border border-[rgb(186_255_41_/_24%)] bg-[#171e27] text-[#baff29]">
+                  <Bot size={27} aria-hidden="true" />
                 </span>
 
-                <h3>Apa yang ingin Anda pahami?</h3>
+                <h3 className="mt-[15px] mb-[7px] text-[15px] font-bold text-[#fffffa]">
+                  Apa yang ingin Anda pahami?
+                </h3>
 
-                <p>
+                <p className="m-0 max-w-[320px] text-[11px] leading-[1.7] text-[#9bb2c4] max-[600px]:max-w-[290px]">
                   Saya dapat membantu membaca kondisi keuangan, menjelaskan
                   insight, membahas rekomendasi anggaran, dan mengevaluasi hasil
                   penerapannya berdasarkan konteks akun Anda.
                 </p>
 
-                <div className="ai-widget-prompt-heading">
-                  <span>Coba mulai dari sini</span>
-                  <small>Pilih topik untuk mengisi pesan</small>
+                <div className="mt-4 flex w-full items-center justify-between gap-2 text-left">
+                  <span className="text-[10px] font-extrabold text-[#d3dee7]">
+                    Coba mulai dari sini
+                  </span>
+                  <small className="text-[9px] text-[#91a9bc]">
+                    Pilih topik untuk mengisi pesan
+                  </small>
                 </div>
 
-                <div className="ai-widget-prompts">
+                <div className="mt-2 grid w-full gap-[7px]">
                   {QUICK_PROMPTS.map((item) => (
                     <button
+                      data-ai-prompt
                       type="button"
                       key={item.title}
+                      className="flex items-center gap-[10px] rounded-[11px] border border-[#293440] bg-[#0d1219] px-[11px] py-[9px] text-left text-[#d3dee7] transition-[border-color,background,transform] hover:-translate-y-px hover:border-[rgb(186_255_41_/_42%)] hover:bg-[#171e27] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px] motion-reduce:transition-none"
                       onClick={() => handlePromptClick(item.prompt)}
                       disabled={isSending}
                     >
-                      <span className="ai-widget-prompt-icon">
-                        <Sparkles size={14} />
+                      <span className="grid size-[29px] shrink-0 place-items-center rounded-[9px] bg-[#171e27] text-[#baff29]">
+                        <Sparkles size={14} aria-hidden="true" />
                       </span>
-                      <span className="ai-widget-prompt-copy">
-                        <strong>{item.title}</strong>
-                        <small>{item.description}</small>
+                      <span className="flex min-w-0 flex-col gap-[3px]">
+                        <strong className="text-[10px] font-extrabold text-[#fffffa]">
+                          {item.title}
+                        </strong>
+                        <small className="text-[9px] leading-[1.4] text-[#9bb2c4]">
+                          {item.description}
+                        </small>
                       </span>
                     </button>
                   ))}
@@ -1052,51 +1102,72 @@ export const AIAssistantWidget = forwardRef<
                 .filter((message) => message.role !== "SYSTEM")
                 .map((message) => (
                   <article
-                    className={`ai-widget-message ${
-                      message.role === "USER" ? "from-user" : "from-ai"
+                    data-ai-message
+                    className={`flex max-w-[95%] items-start gap-[7px] max-[600px]:max-w-full ${
+                      message.role === "USER" ? "self-end" : "self-start"
                     }`}
                     key={message.id}
                   >
                     {message.role !== "USER" && (
-                      <span className="ai-widget-message-avatar">
-                        <Sparkles size={13} />
+                      <span className="grid size-[27px] shrink-0 place-items-center rounded-[9px] bg-[#171e27] text-[#baff29]">
+                        <Sparkles size={13} aria-hidden="true" />
                       </span>
                     )}
 
-                    <div className="ai-widget-bubble">
-                      <div className="ai-widget-message-meta">
-                        <strong>
+                    <div
+                      className={`min-w-0 border border-[#293440] bg-[#0d1219] p-[10px_11px] ${
+                        message.role === "USER"
+                          ? "rounded-[12px_4px_12px_12px] border-[rgb(186_255_41_/_24%)] bg-[rgb(186_255_41_/_10%)]"
+                          : "rounded-[4px_12px_12px]"
+                      }`}
+                    >
+                      <div className="mb-[5px] flex flex-wrap items-center gap-2">
+                        <strong className="text-[10px] text-[#d3dee7]">
                           {message.role === "USER" ? "Anda" : "AI Assistant"}
                         </strong>
-                        <time>{formatMessageTime(message.createdAt)}</time>
+                        <time className="text-[9px] text-[#91a9bc]">
+                          {formatMessageTime(message.createdAt)}
+                        </time>
                       </div>
 
-                      <p>{message.content}</p>
+                      <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-[1.7] text-[#fffffa]">
+                        {message.content}
+                      </p>
                     </div>
                   </article>
                 ))
             )}
 
             {isSending && (
-              <div className="ai-widget-typing" role="status">
-                <LoaderCircle className="ai-widget-spin" size={15} />
+              <div
+                className="flex items-center gap-2 px-[2px] pb-1 text-[11px] text-[#9bb2c4]"
+                role="status"
+              >
+                <LoaderCircle
+                  className="animate-spin motion-reduce:animate-none"
+                  size={15}
+                />
                 AI sedang menyiapkan jawaban...
               </div>
             )}
           </div>
 
           {lastProvider && (
-            <div className="ai-widget-provider" title={`Model: ${lastModel}`}>
+            <div
+              className="shrink-0 px-[14px] pt-[5px] text-right text-[9px] text-[#9bb2c4]"
+              title={`Model: ${lastModel}`}
+            >
               Provider: {lastProvider}
             </div>
           )}
 
           <form
-            className="ai-widget-composer"
+            data-ai-entrance
+            className="mx-3 mt-[10px] shrink-0 rounded-[13px] border border-[#293440] bg-[#0d1219] p-[10px_11px_8px] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_10%)]"
             onSubmit={(event) => void handleSendMessage(event)}
           >
             <label
-              className="ai-widget-sr-only"
+              className="sr-only"
               htmlFor="ai-widget-message-input"
             >
               Pesan untuk AI Assistant
@@ -1105,6 +1176,8 @@ export const AIAssistantWidget = forwardRef<
             <textarea
               id="ai-widget-message-input"
               ref={inputRef}
+              className="block min-h-[43px] max-h-[120px] w-full resize-none border-0 bg-transparent text-xs leading-[1.6] text-[#fffffa] outline-none placeholder:text-[#91a9bc] disabled:cursor-not-allowed disabled:opacity-60"
+              style={{ outline: "none", resize: "none" }}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="Tanyakan tentang kondisi keuangan, insight, atau rekomendasi Anda..."
@@ -1119,26 +1192,39 @@ export const AIAssistantWidget = forwardRef<
               }}
             />
 
-            <div className="ai-widget-composer-footer">
-              <span>Enter untuk kirim · Shift + Enter untuk baris baru</span>
+            <div className="flex items-center justify-between gap-[10px] border-t border-[#293440] pt-[7px]">
+              <span className="text-[9px] leading-[1.4] text-[#91a9bc]">
+                Enter untuk kirim · Shift + Enter untuk baris baru
+              </span>
 
               <button
                 type="submit"
+                className="grid size-[34px] shrink-0 place-items-center rounded-[10px] border-0 bg-[#baff29] text-[#002a54] transition-colors hover:bg-[#d0ff68] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-[3px] focus-visible:outline-[rgb(186_255_41_/_55%)] focus-visible:outline-offset-[3px]"
                 aria-label="Kirim pesan"
                 disabled={!draft.trim() || isSending || isCreatingConversation}
               >
                 {isSending ? (
-                  <LoaderCircle className="ai-widget-spin" size={17} />
+                  <LoaderCircle
+                    className="animate-spin motion-reduce:animate-none"
+                    size={17}
+                  />
                 ) : (
-                  <Send size={17} />
+                  <Send size={17} aria-hidden="true" />
                 )}
               </button>
             </div>
           </form>
 
-          <footer className="ai-widget-footer">
-            <ShieldCheck size={14} />
-            <span>
+          <footer
+            data-ai-entrance
+            className="flex shrink-0 items-start gap-[7px] bg-[#080a0e] px-[14px] pt-[11px] pb-[13px] text-[9px] leading-[1.55] text-[#9bb2c4]"
+          >
+            <ShieldCheck
+              className="mt-px shrink-0 text-[#baff29]"
+              size={14}
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
               Konteks keuangan berasal dari akun yang sedang login. Periksa
               kembali saran AI sebelum mengambil keputusan keuangan.
             </span>
