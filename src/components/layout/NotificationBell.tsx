@@ -7,23 +7,11 @@ import "./NotificationBadge.css";
 
 const NOTIFICATION_UPDATED_EVENT = "fintech:notifications-updated";
 
-interface NotificationBellProps {
-  variant?: "topbar" | "radial";
-  tabIndex?: number;
-  onNavigate?: () => void;
-  className?: string;
-}
-
 interface UnreadCountResponse {
   count?: number;
 }
 
-export function NotificationBell({
-  variant = "topbar",
-  tabIndex,
-  onNavigate,
-  className,
-}: NotificationBellProps) {
+export function NotificationBell() {
   const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -89,30 +77,22 @@ export function NotificationBell({
 
   const accessibleLabel =
     unreadCount > 0 ? `Buka notifikasi, ${badgeLabel}` : "Buka notifikasi";
-  const isRadial = variant === "radial";
-
   return (
     <NavLink
       to="/notifications"
       className={({ isActive }) =>
         [
           "layout-notification-button topbar-notification-link inline-flex shrink-0 items-center justify-center border border-[#293440] bg-[#11161d] text-[#d3dee7] transition-colors",
-          isRadial
-            ? "relative size-11 rounded-full !bg-[#11161d] !text-[#baff29]"
-            : "h-9 w-9 rounded-[9px] max-[600px]:hidden",
+          "h-9 w-9 rounded-[9px]",
           isActive ? "is-active" : "",
-          className ?? "",
         ].join(" ")
       }
       aria-label={accessibleLabel}
       title={accessibleLabel}
-      tabIndex={tabIndex}
-      onClick={onNavigate}
     >
       <Bell
         size={19}
         strokeWidth={1.8}
-        className={isRadial ? "size-[18px]" : ""}
         aria-hidden="true"
       />
 

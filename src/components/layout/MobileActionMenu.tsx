@@ -5,8 +5,6 @@ import { ArrowLeftRight, Menu, Plus, Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 
-import { NotificationBell } from "./NotificationBell";
-
 gsap.registerPlugin(useGSAP);
 
 interface MobileActionMenuProps {
@@ -26,6 +24,7 @@ export function MobileActionMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [isRendered, setIsRendered] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLButtonElement | null>(null);
 
   const closeMenu = useCallback(() => {
     setIsOpen(false);
@@ -38,18 +37,33 @@ export function MobileActionMenu({
   useGSAP(
     () => {
       const menu = menuRef.current;
-      if (!menu || !isRendered) return;
+      const backdrop = backdropRef.current;
+      if (!menu || !backdrop || !isRendered) return;
 
       const actions = menu.querySelectorAll<HTMLElement>(
         "[data-mobile-action]",
       );
 
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        gsap.set(backdrop, {
+          autoAlpha: isOpen ? 1 : 0,
+          backdropFilter: isOpen ? "blur(2px)" : "blur(0px)",
+        });
         if (!isOpen) setIsRendered(false);
         return;
       }
 
       if (isOpen) {
+        gsap.fromTo(
+          backdrop,
+          { autoAlpha: 0, backdropFilter: "blur(0px)" },
+          {
+            autoAlpha: 1,
+            backdropFilter: "blur(2px)",
+            duration: 0.22,
+            ease: "power2.out",
+          },
+        );
         gsap.fromTo(
           actions,
           { autoAlpha: 0, scale: 0.65, x: 18, y: 12 },
@@ -67,6 +81,12 @@ export function MobileActionMenu({
         return;
       }
 
+      gsap.to(backdrop, {
+        autoAlpha: 0,
+        backdropFilter: "blur(0px)",
+        duration: 0.16,
+        ease: "power2.in",
+      });
       gsap.to(actions, {
         autoAlpha: 0,
         scale: 0.65,
@@ -85,18 +105,51 @@ export function MobileActionMenu({
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeMenu();
-      triggerRef.current?.focus();
+      if (event.key === "Escape") {
+        closeMenu();
+        triggerRef.current?.focus();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const actions = menuRef.current?.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled])",
+      );
+      if (!actions?.length) return;
+
+      const firstAction = actions[0];
+      const lastAction = actions[actions.length - 1];
+
+      if (event.shiftKey && document.activeElement === firstAction) {
+        event.preventDefault();
+        lastAction.focus();
+      } else if (!event.shiftKey && document.activeElement === lastAction) {
+        event.preventDefault();
+        firstAction.focus();
+      }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [closeMenu, isOpen, triggerRef]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    menuRef.current
+      ?.querySelector<HTMLElement>("a[href], button:not([disabled])")
+      ?.focus();
+  }, [isOpen]);
+
   const openMenu = () => {
     setIsRendered(true);
     setIsOpen(true);
+  };
+
+  const closeMenuAndRestoreFocus = () => {
+    closeMenu();
+    triggerRef.current?.focus();
   };
 
   const handleOpenAssistant = () => {
@@ -109,11 +162,22 @@ export function MobileActionMenu({
   return (
     <div className="fixed right-4 bottom-[17px] z-[1201] hidden size-[240px] max-[600px]:block">
       {isRendered && (
+        <button
+          ref={backdropRef}
+          type="button"
+          className="fixed inset-0 z-[1200] cursor-default border-0 bg-[rgb(19_28_48_/_36%)] p-0 backdrop-blur-[2px]"
+          aria-label="Tutup menu aksi"
+          onClick={closeMenuAndRestoreFocus}
+        />
+      )}
+
+      {isRendered && (
         <div
           id="mobile-action-menu"
           ref={menuRef}
-          className="pointer-events-none absolute inset-0"
-          role="group"
+          className="pointer-events-none absolute inset-0 z-[1201]"
+          role="dialog"
+          aria-modal="true"
           aria-label="Aksi cepat"
           aria-hidden={!isOpen}
           inert={!isOpen}
@@ -123,7 +187,7 @@ export function MobileActionMenu({
               <Link
                 data-mobile-action
                 to="/transactions/transfer"
-                className={`${actionButtonClassName} left-[190px] top-[90px] pointer-events-auto`}
+                className={`${actionButtonClassName} left-[90px] top-[190px] pointer-events-auto`}
                 aria-label="Transfer dana"
                 title="Transfer dana"
                 tabIndex={isOpen ? 0 : -1}
@@ -139,7 +203,7 @@ export function MobileActionMenu({
               <Link
                 data-mobile-action
                 to="/transactions/new"
-                className={`${actionButtonClassName} left-[140px] top-[103px] pointer-events-auto`}
+                className={`${actionButtonClassName} left-[120px] top-[120px] pointer-events-auto`}
                 aria-label="Tambah transaksi"
                 title="Tambah transaksi"
                 tabIndex={isOpen ? 0 : -1}
@@ -154,30 +218,10 @@ export function MobileActionMenu({
             </>
           )}
 
-          <div
-            data-mobile-action
-            className={`pointer-events-auto absolute ${
-              showTransactionActions
-                ? "left-[103px] top-[140px]"
-                : "left-[140px] top-[103px]"
-            }`}
-          >
-            <NotificationBell
-              variant="radial"
-              tabIndex={isOpen ? 0 : -1}
-              onNavigate={closeMenu}
-              className="mobile-radial-notification size-11 shadow-[0_8px_24px_rgb(0_0_0_/_36%)]"
-            />
-          </div>
-
           <button
             data-mobile-action
             type="button"
-            className={`${actionButtonClassName} ${
-              showTransactionActions
-                ? "left-[90px] top-[190px]"
-                : "left-[103px] top-[140px]"
-            } pointer-events-auto`}
+            className={`${actionButtonClassName} left-[190px] top-[90px] pointer-events-auto`}
             aria-label="Buka AI Assistant"
             title="AI Assistant"
             tabIndex={isOpen ? 0 : -1}
@@ -193,6 +237,7 @@ export function MobileActionMenu({
         type="button"
         className={[
           "absolute right-0 bottom-0 inline-flex size-14 items-center justify-center",
+          "z-[1202]",
           "rounded-full border border-[rgb(186_255_41_/_55%)] bg-[#baff29] text-[#002a54]",
           "shadow-[0_12px_34px_rgb(0_0_0_/_32%)] transition-[transform,box-shadow,background]",
           "duration-[180ms] ease-[ease] hover:-translate-y-[3px] hover:bg-[#d0ff68]",

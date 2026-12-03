@@ -4,20 +4,6 @@
   position: relative;
 }
 
-#root .layout-notification-button.mobile-radial-notification,
-#root .layout-notification-button.mobile-radial-notification.is-active {
-  border-color: #293440 !important;
-  background: #11161d !important;
-  color: #baff29 !important;
-}
-
-#root .layout-notification-button.mobile-radial-notification:hover,
-#root .layout-notification-button.mobile-radial-notification:focus-visible {
-  border-color: #baff29 !important;
-  background: #baff29 !important;
-  color: #002a54 !important;
-}
-
 .topbar-notification-badge {
   position: absolute;
   top: -6px;
