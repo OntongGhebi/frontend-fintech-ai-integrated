@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 
 import { AppLayout } from "../components/layout/AppLayout";
 import { ProtectedRoute } from "../components/auth/ProtectedRoute";
@@ -131,6 +131,18 @@ export const router = createBrowserRouter([
           },
           {
             path: "settings",
+            element: <Navigate to="/profile" replace />,
+          },
+          {
+            path: "profile",
+            element: <SettingsPage />,
+          },
+          {
+            path: "change-password",
+            element: <SettingsPage />,
+          },
+          {
+            path: "preferences",
             element: <SettingsPage />,
           },
           {

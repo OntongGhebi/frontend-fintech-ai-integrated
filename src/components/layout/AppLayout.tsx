@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -24,7 +24,10 @@ import {
   PiggyBank,
   ReceiptText,
   Repeat,
+  Settings2,
+  ShieldCheck,
   Tags,
+  UserRound,
   Wallet,
   Workflow,
   X,
@@ -229,10 +232,24 @@ function getPageHeading(pathname: string) {
     };
   }
 
-  if (pathname === "/settings") {
+  if (pathname === "/profile") {
     return {
-      title: "Settings",
-      description: "Kelola profil, preferensi, dan keamanan akun Anda.",
+      title: "Profil",
+      description: "Kelola informasi profil dan detail akun Anda.",
+    };
+  }
+
+  if (pathname === "/change-password") {
+    return {
+      title: "Ganti kata sandi",
+      description: "Perbarui kata sandi untuk menjaga keamanan akun Anda.",
+    };
+  }
+
+  if (pathname === "/preferences") {
+    return {
+      title: "Preferensi",
+      description: "Atur bahasa, mata uang, zona waktu, dan format aplikasi.",
     };
   }
 
@@ -367,6 +384,178 @@ function NavigationDropdown({
         </div>
       )}
     </section>
+  );
+}
+
+function ProfileDropdown({
+  displayName,
+  email,
+  initial,
+}: {
+  displayName: string;
+  email: string;
+  initial: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!dropdownRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    dropdownRef.current?.querySelector<HTMLElement>("nav a")?.focus();
+  }, [isOpen]);
+
+  const menuItemClassName =
+    "flex min-h-10 w-full items-center gap-[10px] rounded-[9px] border border-transparent bg-transparent px-[10px] text-left text-[12px] font-medium !text-[#91a9bc] no-underline transition-colors hover:bg-[#1d2732] hover:!text-[#baff29] focus-visible:!text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 [&>svg]:shrink-0 [&>svg]:text-[#91a9bc] hover:[&>svg]:text-[#baff29] focus-visible:[&>svg]:text-[#baff29]";
+
+  return (
+    <div ref={dropdownRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={[
+          "layout-topbar-profile inline-flex h-10 min-h-10 shrink-0",
+          "w-auto min-w-10 max-w-[220px] flex-row flex-nowrap",
+          "cursor-pointer items-center justify-center gap-[7px]",
+          "rounded-none border-0 border-l border-solid",
+          "border-l-[#31516b] bg-transparent py-0 pr-0 pl-[10px]",
+          "text-inherit",
+          "max-[900px]:!h-10 max-[900px]:!min-h-10",
+          "max-[900px]:!w-10 max-[900px]:!min-w-10",
+          "max-[900px]:!max-w-10 max-[900px]:!justify-center",
+          "max-[900px]:!border-l-0 max-[900px]:!p-0",
+          "max-[900px]:[&_.layout-topbar-profile-copy]:!hidden",
+          "max-[900px]:[&>svg]:!hidden",
+          "max-[600px]:!h-8 max-[600px]:!min-h-8",
+          "max-[600px]:!w-8 max-[600px]:!min-w-8",
+          "max-[600px]:!max-w-8 max-[600px]:!flex-[0_0_32px]",
+          "max-[600px]:!p-0",
+          "max-[380px]:!h-7 max-[380px]:!min-h-7",
+          "max-[380px]:!w-7 max-[380px]:!min-w-7",
+          "max-[380px]:!max-w-7 max-[380px]:!flex-[0_0_28px]",
+          "hover:[&_.layout-topbar-profile-copy_strong]:text-[#baff29]",
+          "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
+          "focus-visible:outline-offset-2",
+          isOpen
+            ? "[&_.layout-topbar-profile-copy_strong]:text-[#baff29]"
+            : "",
+        ].join(" ")}
+        aria-label="Buka menu profil"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? "profile-dropdown" : undefined}
+        onClick={() => setIsOpen((open) => !open)}
+      >
+        <span
+          className={[
+            "layout-avatar layout-avatar-small grid h-[35px] w-[35px]",
+            "shrink-0 flex-[0_0_35px] place-items-center rounded-full",
+            "border border-[rgb(186_255_41_/_24%)] bg-[#0b3b64] text-[12px] font-bold text-[#baff29]",
+            "max-[600px]:!h-[26px] max-[600px]:!w-[26px]",
+            "max-[600px]:!min-w-[26px] max-[600px]:!flex-[0_0_26px]",
+            "max-[380px]:!h-6 max-[380px]:!w-6",
+            "max-[380px]:!min-w-6 max-[380px]:!flex-[0_0_24px]",
+            "max-[380px]:!text-[11px]",
+          ].join(" ")}
+          aria-hidden="true"
+        >
+          {initial}
+        </span>
+
+        <span className="layout-topbar-profile-copy flex min-w-0 flex-col gap-[2px] overflow-hidden">
+          <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold text-[#fffffa]">
+            {displayName}
+          </strong>
+          <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[8px] text-[#9bb2c4]">
+            {email || "Pengaturan akun"}
+          </span>
+        </span>
+
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-[#91a9bc] transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          id="profile-dropdown"
+          className="absolute top-[calc(100%+10px)] right-0 z-[1300] w-[min(260px,calc(100vw-24px))] rounded-2xl border border-[#293440] bg-[#11161d] p-2 shadow-[0_18px_48px_rgb(0_0_0_/_48%)]"
+          aria-label="Menu profil"
+        >
+          <div className="border-b border-[#293440] px-[10px] pt-2 pb-[10px]">
+            <p className="m-0 truncate text-[12px] font-semibold text-[#fffffa]">
+              {displayName}
+            </p>
+            <p className="mt-1 mb-0 truncate text-[10px] text-[#9bb2c4]">
+              {email}
+            </p>
+          </div>
+
+          <nav className="grid gap-1 py-2" aria-label="Menu akun">
+            <NavLink
+              to="/profile"
+              className={menuItemClassName}
+              onClick={() => setIsOpen(false)}
+            >
+              <UserRound size={17} aria-hidden="true" />
+              <span>Profil</span>
+            </NavLink>
+
+            <div className="flex min-h-10 items-center gap-[10px] rounded-[9px] px-[10px] text-[12px] font-medium text-[#657687]">
+              <Moon size={17} className="shrink-0" aria-hidden="true" />
+              <span className="flex-1">Dark mode</span>
+              <span className="rounded-[5px] border border-[#293440] bg-[#0b1016] px-[6px] py-[3px] text-[8px] font-bold uppercase tracking-[0.04em] text-[#91a9bc]">
+                Soon
+              </span>
+            </div>
+
+            <NavLink
+              to="/change-password"
+              className={menuItemClassName}
+              onClick={() => setIsOpen(false)}
+            >
+              <ShieldCheck size={17} aria-hidden="true" />
+              <span>Ganti kata sandi</span>
+            </NavLink>
+            <NavLink
+              to="/preferences"
+              className={menuItemClassName}
+              onClick={() => setIsOpen(false)}
+            >
+              <Settings2 size={17} aria-hidden="true" />
+              <span>Preferensi</span>
+            </NavLink>
+
+          </nav>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -897,104 +1086,13 @@ export function AppLayout() {
             )}
 
             <div className="inline-flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2 max-[900px]:gap-[5px] max-[600px]:gap-[6px] max-[380px]:gap-[5px]">
-              {/* Dark mode placeholder */}
-              <button
-                type="button"
-                className={[
-                  "inline-flex min-h-[38px] items-center justify-center gap-2",
-                  "whitespace-nowrap rounded-[9px] border border-[#293440]",
-                  "bg-[#11161d] px-[11px] text-[11px] font-medium text-[#b0c1d0]",
-                  "cursor-not-allowed opacity-75",
-                  "max-[820px]:!h-8 max-[820px]:!min-h-8",
-                  "max-[820px]:!w-8 max-[820px]:!min-w-8",
-                  "max-[820px]:!p-0",
-                  "max-[820px]:[&>span]:hidden",
-                  "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
-                  "focus-visible:outline-offset-[3px]",
-                ].join(" ")}
-                disabled
-                aria-label="Dark mode segera hadir"
-                title="Dark mode segera hadir"
-              >
-                <Moon
-                  size={19}
-                  strokeWidth={1.8}
-                  className="shrink-0 text-[#baff29] max-[820px]:!h-4 max-[820px]:!w-4"
-                  aria-hidden="true"
-                />
-                <span>Dark mode</span>
-                <span className="rounded-[5px] bg-[#002a54] px-[5px] py-[3px] text-[8px] font-bold uppercase tracking-[0.02em] text-[#9bb2c4]">
-                  Soon
-                </span>
-              </button>
+              <NotificationBell />
 
-              <NotificationBell variant="topbar" />
-
-              <NavLink
-                to="/settings"
-                className={({ isActive }) =>
-                  [
-                    "layout-topbar-profile inline-flex h-10 min-h-10 shrink-0",
-                    "w-auto min-w-10 max-w-[220px] flex-row flex-nowrap",
-                    "items-center justify-center gap-[7px]",
-                    "rounded-none border-0 border-l border-solid",
-                    "border-l-[#31516b] bg-transparent py-0 pr-0 pl-[10px]",
-                    "text-inherit no-underline",
-                    "max-[900px]:!h-10 max-[900px]:!min-h-10",
-                    "max-[900px]:!w-10 max-[900px]:!min-w-10",
-                    "max-[900px]:!max-w-10 max-[900px]:!justify-center",
-                    "max-[900px]:!border-l-0 max-[900px]:!p-0",
-                    "max-[900px]:[&_.layout-topbar-profile-copy]:!hidden",
-                    "max-[900px]:[&>svg]:!hidden",
-                    "max-[600px]:!h-8 max-[600px]:!min-h-8",
-                    "max-[600px]:!w-8 max-[600px]:!min-w-8",
-                    "max-[600px]:!max-w-8 max-[600px]:!flex-[0_0_32px]",
-                    "max-[600px]:!p-0",
-                    "max-[380px]:!h-7 max-[380px]:!min-h-7",
-                    "max-[380px]:!w-7 max-[380px]:!min-w-7",
-                    "max-[380px]:!max-w-7 max-[380px]:!flex-[0_0_28px]",
-                    "hover:[&_.layout-topbar-profile-copy_strong]:text-[#baff29]",
-                    "focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)]",
-                    "focus-visible:outline-offset-2",
-                    isActive
-                      ? "is-active [&_.layout-topbar-profile-copy_strong]:text-[#baff29]"
-                      : "",
-                  ].join(" ")
-                }
-                aria-label="Buka pengaturan akun"
-                title="Profil dan pengaturan"
-              >
-                <div
-                  className={[
-                    "layout-avatar layout-avatar-small grid h-[35px] w-[35px]",
-                    "shrink-0 flex-[0_0_35px] place-items-center rounded-full",
-                    "border border-[rgb(186_255_41_/_24%)] bg-[#0b3b64] text-[12px] font-bold text-[#baff29]",
-                    "max-[600px]:!h-[26px] max-[600px]:!w-[26px]",
-                    "max-[600px]:!min-w-[26px] max-[600px]:!flex-[0_0_26px]",
-                    "max-[380px]:!h-6 max-[380px]:!w-6",
-                    "max-[380px]:!min-w-6 max-[380px]:!flex-[0_0_24px]",
-                    "max-[380px]:!text-[11px]",
-                  ].join(" ")}
-                  aria-hidden="true"
-                >
-                  {initial}
-                </div>
-
-                <div className="layout-topbar-profile-copy flex min-w-0 flex-col gap-[2px] overflow-hidden">
-                  <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-semibold text-[#fffffa]">
-                    {displayName}
-                  </strong>
-                  <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[8px] text-[#9bb2c4]">
-                    {user?.email || "Pengaturan akun"}
-                  </span>
-                </div>
-
-                <ChevronDown
-                  size={15}
-                  className="shrink-0 text-[#91a9bc]"
-                  aria-hidden="true"
-                />
-              </NavLink>
+              <ProfileDropdown
+                displayName={displayName}
+                email={user?.email || ""}
+                initial={initial}
+              />
             </div>
           </div>
         </header>

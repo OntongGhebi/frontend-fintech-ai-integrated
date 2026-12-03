@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   Check,
@@ -354,8 +354,16 @@ function SettingsSelect({
 export function SettingsPage() {
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
+  const activeTab: SettingsTab =
+    pathname === "/profile"
+      ? "profile"
+      : pathname === "/change-password"
+        ? "security"
+        : pathname === "/preferences"
+          ? "preferences"
+          : "profile";
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [preferences, setPreferences] =
     useState<UserPreferences>(DEFAULT_PREFERENCES);
@@ -603,55 +611,7 @@ export function SettingsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-[245px_minmax(0,1fr)] items-start gap-[22px] max-[900px]:grid-cols-1">
-        <nav
-          className="grid gap-[7px] rounded-2xl border border-[#293440] bg-[#11161d] p-[9px] shadow-[0_8px_24px_rgb(0_0_0_/_20%)] max-[900px]:grid-cols-3 max-[600px]:gap-1 max-[600px]:p-[6px]"
-          aria-label="Menu pengaturan"
-        >
-          <button
-            type="button"
-            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
-              activeTab === "profile"
-                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
-                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
-            }`}
-            aria-current={activeTab === "profile" ? "page" : undefined}
-            onClick={() => setActiveTab("profile")}
-          >
-            <UserRound size={18} className="shrink-0" />
-            <strong className="text-[13px] font-semibold">Profil</strong>
-          </button>
-
-          <button
-            type="button"
-            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
-              activeTab === "preferences"
-                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
-                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
-            }`}
-            aria-current={activeTab === "preferences" ? "page" : undefined}
-            onClick={() => setActiveTab("preferences")}
-          >
-            <Settings2 size={18} className="shrink-0" />
-            <strong className="text-[13px] font-semibold">Preferensi</strong>
-          </button>
-
-          <button
-            type="button"
-            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-[13px] text-left text-[13px] cursor-pointer focus-visible:outline-2 focus-visible:outline-[rgb(186_255_41_/_45%)] focus-visible:outline-offset-2 max-[900px]:justify-center max-[600px]:flex-col max-[600px]:gap-[7px] max-[600px]:px-[5px] max-[600px]:py-[11px] max-[600px]:text-center ${
-              activeTab === "security"
-                ? "border-[rgb(186_255_41_/_28%)] bg-[rgb(186_255_41_/_10%)] text-[#baff29]"
-                : "border-transparent bg-transparent text-[#b0c1d0] hover:bg-[#1d2732] hover:text-[#fffffa]"
-            }`}
-            aria-current={activeTab === "security" ? "page" : undefined}
-            onClick={() => setActiveTab("security")}
-          >
-            <ShieldCheck size={18} className="shrink-0" />
-            <strong className="text-[13px] font-semibold">Keamanan</strong>
-          </button>
-        </nav>
-
-        <div className="min-w-0">
+      <div className="min-w-0">
           {loading ? (
             <div
               className="flex min-h-[230px] items-center justify-center gap-[10px] rounded-2xl border border-[#293440] bg-[#11161d] text-[13px] text-[#9bb2c4]"
@@ -1044,7 +1004,6 @@ export function SettingsPage() {
               )}
             </>
           )}
-        </div>
       </div>
     </div>
   );

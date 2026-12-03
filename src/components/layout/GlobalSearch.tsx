@@ -21,7 +21,6 @@ import {
   LayoutDashboard,
   LoaderCircle,
   Search,
-  Settings,
   Tags,
   Wallet,
   X,
@@ -181,15 +180,6 @@ const PAGE_ITEMS: SearchItem[] = [
     group: "Halaman",
     icon: BookOpen,
     keywords: "integration telegram bot",
-  },
-  {
-    id: "page-settings",
-    title: "Settings",
-    description: "Preferensi dan konfigurasi akun",
-    path: "/settings",
-    group: "Halaman",
-    icon: Settings,
-    keywords: "settings preferences konfigurasi",
   },
 ];
 
