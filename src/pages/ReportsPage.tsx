@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  CalendarDays,
+  ArrowDownRight,
+  ArrowUpRight,
   CircleAlert,
   FileBarChart,
   RefreshCw,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
 } from "lucide-react";
 
+import { LineSparkline } from "../components/charts/sparkline";
+import { CustomSelect } from "../components/ui/CustomSelect";
+import { DateRangePicker } from "../components/ui/DateRangePicker";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ReportAnalytics } from "../components/reports/ReportAnalytics";
 import {
   ReportTransactionsTable,
@@ -16,7 +18,7 @@ import {
   type ReportTransactionsMeta,
 } from "../components/reports/ReportTransactionsTable";
 import { ApiRequestError, apiClient } from "../lib/api-client";
-import "./ReportsPage.css";
+import { Button } from "../components/ui/Button";
 
 type TransactionType = "INCOME" | "EXPENSE";
 
@@ -72,6 +74,24 @@ interface MonthlyFinancialSummary {
   averageMonthlyExpense: string | number;
 }
 
+interface DailyFinancialTrendItem {
+  date: string;
+  income: string | number;
+  expense: string | number;
+  netCashFlow: string | number;
+  transactionCount: number;
+}
+
+interface ReportCategoryAccountFlow {
+  categoryId: string | null;
+  categoryName: string;
+  accountId: string;
+  accountName: string;
+  type: TransactionType;
+  totalAmount: string | number;
+  transactionCount: number;
+}
+
 interface FinancialReportResponse {
   reportType: "FINANCIAL";
   currency: string;
@@ -96,7 +116,9 @@ interface FinancialReportResponse {
   budgetPerformance: unknown;
   recurringPerformance: unknown;
   monthlyFinancialSummary: MonthlyFinancialSummary;
+  dailyFinancialTrend?: DailyFinancialTrendItem[];
   cashFlow: unknown;
+  categoryAccountFlows: ReportCategoryAccountFlow[];
   transactions: {
     data: ReportTransaction[];
     meta: ReportTransactionsMeta;
@@ -155,21 +177,6 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Jakarta",
-  }).format(date);
-}
-
 function formatDateTime(value: string): string {
   const date = new Date(value);
 
@@ -185,6 +192,20 @@ function formatDateTime(value: string): string {
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
   }).format(date);
+}
+
+function formatMonthLabel(value: string | undefined): string {
+  const match = value?.match(/^(\d{4})-(\d{2})/);
+
+  if (!match) {
+    return "Periode";
+  }
+
+  const month = new Intl.DateTimeFormat("id-ID", {
+    month: "short",
+  }).format(new Date(Number(match[1]), Number(match[2]) - 1, 1));
+
+  return `${month} '${match[1].slice(-2)}`;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -268,7 +289,6 @@ export function ReportsPage() {
 
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
-  const [, setIsExporting] = useState(false);
   const [error, setError] = useState("");
   const [exportError, setExportError] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -362,7 +382,6 @@ export function ReportsPage() {
   }
 
   const handleExportCsv = useCallback(async () => {
-    setIsExporting(true);
     setExportError("");
 
     try {
@@ -393,8 +412,6 @@ export function ReportsPage() {
       const message = getExportErrorMessage(exportRequestError);
       setExportError(message);
       throw exportRequestError;
-    } finally {
-      setIsExporting(false);
     }
   }, [appliedFilters]);
 
@@ -407,279 +424,336 @@ export function ReportsPage() {
       label: "Total pemasukan",
       value: summary?.totalIncome ?? "0",
       description: `${formatNumber(report?.income.transactionCount ?? 0)} transaksi pemasukan`,
-      icon: TrendingUp,
-      tone: "income",
+      dataKey: "income",
+      color: "#baff29",
     },
     {
       key: "expense",
       label: "Total pengeluaran",
       value: summary?.totalExpense ?? "0",
       description: `${formatNumber(report?.expense.transactionCount ?? 0)} transaksi pengeluaran`,
-      icon: TrendingDown,
-      tone: "expense",
+      dataKey: "expense",
+      color: "#f0b547",
     },
     {
       key: "net",
       label: "Arus kas bersih",
       value: summary?.netCashFlow ?? "0",
       description: "Pemasukan dikurangi pengeluaran",
-      icon: Wallet,
-      tone: "net",
+      dataKey: "netCashFlow",
+      color: "#7da5c2",
     },
   ] as const;
 
+  const sparklineData = (report?.monthlyFinancialSummary.months ?? []).map(
+    (month) => ({
+      income: Number(month.income) || 0,
+      expense: Number(month.expense) || 0,
+      netCashFlow: Number(month.netCashFlow) || 0,
+    }),
+  );
+
   return (
-    <section className="reports-page" aria-labelledby="reports-title">
-      <div className="reports-heading">
-        <div>
-          <span className="reports-eyebrow">FINANCIAL OVERVIEW</span>
-          <h2 id="reports-title">Laporan keuangan</h2>
-          <p>
-            Evaluasi pemasukan, pengeluaran, dan arus kas berdasarkan periode
-            yang Anda pilih.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="reports-refresh-button"
-          onClick={handleRetry}
-          disabled={isLoading}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>{isLoading ? "Memuat..." : "Perbarui laporan"}</span>
-        </button>
-      </div>
-
-      <form className="reports-filter-panel" onSubmit={handleApplyFilters}>
-        <div className="reports-filter-heading">
-          <span className="reports-filter-icon" aria-hidden="true">
-            <CalendarDays size={19} />
-          </span>
-          <div>
-            <h3>Periode laporan</h3>
-            <p>Pilih tanggal dan jenis transaksi yang ingin dianalisis.</p>
-          </div>
-        </div>
-
-        <div className="reports-filter-fields">
-          <label className="reports-field">
-            <span>Tanggal mulai</span>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-
-          <label className="reports-field">
-            <span>Tanggal akhir</span>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </label>
-
-          <label className="reports-field">
-            <span>Jenis transaksi</span>
-            <select
-              value={filters.type}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  type: event.target.value as ReportFilters["type"],
-                }))
-              }
-            >
-              <option value="">Semua transaksi</option>
-              <option value="INCOME">Pemasukan</option>
-              <option value="EXPENSE">Pengeluaran</option>
-            </select>
-          </label>
-        </div>
-
-        {validationError && (
-          <p className="reports-validation-error" role="alert">
-            {validationError}
-          </p>
-        )}
-
-        <div className="reports-filter-actions">
-          <button
-            type="button"
-            className="reports-button-secondary"
-            onClick={handleResetFilters}
-          >
-            Reset filter
-          </button>
-
-          <button
-            type="submit"
-            className="reports-button-primary"
-            disabled={isLoading}
-          >
-            Terapkan filter
-          </button>
-        </div>
-      </form>
-
+    <section
+      className="space-y-6 pb-8 text-[#fffffa]"
+      aria-label="Laporan dan analitik keuangan"
+    >
       {error && (
-        <div className="reports-error" role="alert">
-          <CircleAlert size={21} aria-hidden="true" />
+        <div
+          className="flex items-start gap-3 rounded-xl border border-[#6b3438] bg-[#2b171a] p-4 text-[#ffb4b4]"
+          role="alert"
+        >
+          <CircleAlert size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <strong>Laporan belum tersedia</strong>
-            <p>{error}</p>
-            <button type="button" onClick={handleRetry}>
+            <strong className="text-sm font-semibold text-[#fffffa]">Laporan belum tersedia</strong>
+            <p className="mt-1 text-sm">{error}</p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="mt-2 text-sm font-semibold text-[#ffb4b4] underline underline-offset-2"
+            >
               Coba lagi
             </button>
           </div>
         </div>
       )}
 
-      <div className="reports-section-heading">
-        <div>
-          <span className="reports-eyebrow">REPORT SUMMARY</span>
-          <h3>Ringkasan finansial</h3>
-        </div>
-
-        {report && (
-          <span className="reports-period-chip">
-            {formatDate(report.startDate)} – {formatDate(report.endDate)}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div className="shrink-0">
+          <span className="text-[11px] font-bold tracking-[0.14em] text-[#9bb2c4]">
+            REPORT SUMMARY
           </span>
-        )}
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#fffffa]">
+            Ringkasan finansial
+          </h2>
+        </div>
+        <div className="min-w-0 xl:flex-1">
+          <form
+            className="grid min-w-0 gap-3 sm:grid-cols-2 xl:flex xl:items-end xl:justify-end"
+            onSubmit={handleApplyFilters}
+          >
+            <div className="min-w-0 sm:col-span-1 xl:w-[270px]">
+              <DateRangePicker
+                startDate={filters.startDate}
+                endDate={filters.endDate}
+                onChange={(range) =>
+                  setFilters((current) => ({ ...current, ...range }))
+                }
+              />
+            </div>
+            <CustomSelect
+              id="reports-transaction-type"
+              label="Jenis transaksi"
+              value={filters.type}
+              options={[
+                { value: "", label: "Semua transaksi" },
+                { value: "INCOME", label: "Pemasukan" },
+                { value: "EXPENSE", label: "Pengeluaran" },
+              ]}
+              className="sm:col-span-1 xl:w-[200px]"
+              onChange={(value) =>
+                setFilters((current) => ({
+                  ...current,
+                  type: value as ReportFilters["type"],
+                }))
+              }
+            />
+            <div className="flex items-center justify-end gap-2 sm:col-span-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                className="!border-[#293440] !bg-[#171e27] !text-[#b0c1d0] hover:!border-[#526579] hover:!bg-[#1d2732] hover:!text-[#fffffa]"
+                onClick={handleResetFilters}
+              >
+                Reset
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                className="!border-[#baff29] !bg-[#baff29] !text-[#002a54] hover:!border-[#d0ff68] hover:!bg-[#d0ff68]"
+                disabled={isLoading}
+              >
+                Terapkan
+              </Button>
+              <button
+                type="button"
+                className="grid size-[41px] shrink-0 place-items-center rounded-[9px] border border-[#293440] bg-[#171e27] text-[#b0c1d0] transition hover:border-[#526579] hover:bg-[#1d2732] hover:text-[#fffffa] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={handleRetry}
+                disabled={isLoading}
+                aria-label="Perbarui laporan"
+                title="Perbarui laporan"
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+          {validationError && (
+            <p className="mt-2 text-sm text-red-400" role="alert">
+              {validationError}
+            </p>
+          )}
+        </div>
       </div>
 
       <div
-        className="reports-summary-grid"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
         aria-label="Ringkasan laporan keuangan"
         aria-busy={isLoading}
       >
         {cards.map((card) => {
-          const Icon = card.icon;
           const amount = Number(card.value);
           const isNegative = card.key === "net" && amount < 0;
+          const currentMonthValue =
+            sparklineData.at(-1)?.[card.dataKey] ?? 0;
+          const previousMonthValue =
+            sparklineData.at(-2)?.[card.dataKey] ?? null;
+          const trendPercent =
+            previousMonthValue === null
+              ? null
+              : previousMonthValue === 0
+                ? currentMonthValue === 0
+                  ? 0
+                  : null
+                : ((currentMonthValue - previousMonthValue) /
+                    Math.abs(previousMonthValue)) *
+                  100;
+          const isFavorable =
+            trendPercent === null ||
+            (card.key === "expense"
+              ? trendPercent <= 0
+              : trendPercent >= 0);
 
           return (
             <article
               key={card.key}
-              className={`reports-summary-card reports-summary-card--${card.tone}`}
+              className="min-w-0 overflow-hidden rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] sm:p-6"
             >
-              <div className="reports-summary-card-top">
-                <span>{card.label}</span>
-                <span className="reports-summary-icon">
-                  <Icon size={20} aria-hidden="true" />
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-[#9bb2c4]">
+                  {card.label}
+                </span>
+                <span className="text-xs font-medium text-[#71808e]">
+                  {formatMonthLabel(
+                    report?.monthlyFinancialSummary.months.at(-1)?.month,
+                  )}
                 </span>
               </div>
 
-              <strong className="reports-summary-value">
-                {isLoading && !report
-                  ? "Memuat..."
-                  : formatCurrency(card.value, currency)}
-              </strong>
+              <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+                <strong className="min-w-0 truncate text-2xl font-semibold tracking-tight text-[#fffffa]">
+                  {isLoading && !report
+                    ? "Memuat..."
+                    : (
+                        <AnimatedNumberValue
+                          value={amount}
+                          format={(value) => formatCurrency(value, currency)}
+                          duration={1000}
+                        />
+                      )}
+                </strong>
+                {trendPercent !== null && (
+                  <span
+                    className={`inline-flex items-center gap-1 pb-0.5 text-xs font-semibold ${
+                      isFavorable ? "text-[#00c98d]" : "text-[#ff6b81]"
+                    }`}
+                    aria-label={`Perubahan ${Math.abs(trendPercent).toFixed(1)} persen dibanding bulan sebelumnya`}
+                  >
+                    {trendPercent < 0 ? (
+                      <ArrowDownRight size={14} aria-hidden="true" />
+                    ) : (
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    )}
+                    {Math.abs(trendPercent).toFixed(1)}%
+                  </span>
+                )}
+              </div>
 
-              <p>{card.description}</p>
+              <p className="mt-1 text-xs text-[#9bb2c4]">{card.description}</p>
+              {trendPercent !== null && (
+                <p className="mt-1 text-[10px] text-[#71808e]">
+                  {isFavorable ? "Perubahan positif" : "Perlu diperhatikan"}{" "}
+                  dibanding bulan lalu
+                </p>
+              )}
 
               {isNegative && (
-                <span className="reports-negative-note">
+                <span className="mt-2 block text-xs font-medium text-[#ff8995]">
                   Pengeluaran melebihi pemasukan pada periode ini.
                 </span>
+              )}
+              {sparklineData.length > 0 && (
+                <LineSparkline
+                  data={sparklineData}
+                  dataKey={card.dataKey}
+                  height={46}
+                  color={card.color}
+                  strokeWidth={2}
+                  endDot
+                  showHighlight={false}
+                  crosshair={false}
+                  interactive={false}
+                  className="mt-3 w-full"
+                  aria-label={`Tren ${card.label.toLowerCase()}`}
+                />
               )}
             </article>
           );
         })}
       </div>
 
-      {report && (
-        <ReportAnalytics
-          report={{
-            monthlyFinancialSummary: report.monthlyFinancialSummary,
-            categoryAnalytics: report.categoryAnalytics,
-            accountAnalytics: report.accountAnalytics,
-          }}
-        />
-      )}
+      <ReportAnalytics
+        report={
+          report
+            ? {
+                monthlyFinancialSummary: report.monthlyFinancialSummary,
+                dailyFinancialTrend: report.dailyFinancialTrend,
+                categoryAnalytics: report.categoryAnalytics,
+                categoryAccountFlows: report.categoryAccountFlows,
+              }
+            : null
+        }
+        isLoading={isLoading}
+      />
 
-      {isLoading && !report && (
-        <div className="reports-loading" role="status">
-          Sedang memuat analitik laporan keuangan...
-        </div>
-      )}
-
-      <section className="reports-detail-panel">
-        <div className="reports-detail-heading">
-          <span className="reports-detail-icon" aria-hidden="true">
-            <FileBarChart size={21} />
+      <section className="rounded-[15px] border border-[#293440] bg-[#11161d] p-5 shadow-[0_12px_30px_rgb(0_0_0_/_16%)] sm:p-6">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[rgb(186_255_41_/_10%)] text-[#baff29]">
+            <FileBarChart size={21} aria-hidden="true" />
           </span>
           <div>
-            <h3>Ikhtisar aktivitas</h3>
-            <p>Jumlah transaksi yang tercatat pada periode laporan.</p>
+            <h2 className="text-base font-semibold text-[#fffffa]">
+              Ikhtisar aktivitas
+            </h2>
+            <p className="mt-1 text-sm text-[#9bb2c4]">
+              Jumlah transaksi yang tercatat pada periode laporan.
+            </p>
           </div>
         </div>
 
         {isLoading && !report ? (
-          <div className="reports-loading" role="status">
+          <div className="mt-5 animate-pulse rounded-xl border border-[#293440] bg-[#0b1016] py-8 text-center text-sm text-[#9bb2c4]" role="status">
             Sedang memuat laporan keuangan...
           </div>
         ) : report ? (
           <>
-            <div className="reports-activity-total">
-              <strong>{formatNumber(report.summary.transactionCount)}</strong>
-              <span>Transaksi pada periode terpilih</span>
+            <div className="mt-5 rounded-xl border border-[#293440] bg-[#0b1016] p-4">
+              <strong className="block text-2xl font-semibold text-[#fffffa]">
+                {formatNumber(report.summary.transactionCount)}
+              </strong>
+              <span className="mt-1 block text-sm text-[#9bb2c4]">
+                Transaksi pada periode terpilih
+              </span>
             </div>
 
-            <div className="reports-activity-breakdown">
-              <div>
-                <span className="reports-breakdown-dot reports-breakdown-dot--income" />
-                <span>Pemasukan</span>
-                <strong>{formatNumber(report.income.transactionCount)}</strong>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="flex items-center gap-2 rounded-xl border border-[#293440] bg-[#0b1016] p-3">
+                <span className="size-2.5 rounded-full bg-emerald-500" />
+                <span className="flex-1 text-sm text-[#b0c1d0]">Pemasukan</span>
+                <strong className="text-sm text-[#fffffa]">
+                  {formatNumber(report.income.transactionCount)}
+                </strong>
               </div>
-
-              <div>
-                <span className="reports-breakdown-dot reports-breakdown-dot--expense" />
-                <span>Pengeluaran</span>
-                <strong>{formatNumber(report.expense.transactionCount)}</strong>
+              <div className="flex items-center gap-2 rounded-xl border border-[#293440] bg-[#0b1016] p-3">
+                <span className="size-2.5 rounded-full bg-rose-500" />
+                <span className="flex-1 text-sm text-[#b0c1d0]">Pengeluaran</span>
+                <strong className="text-sm text-[#fffffa]">
+                  {formatNumber(report.expense.transactionCount)}
+                </strong>
               </div>
             </div>
 
             {report.summary.transactionCount === 0 && (
-              <div className="reports-empty-state">
-                <FileBarChart size={25} aria-hidden="true" />
-                <strong>Belum ada transaksi pada periode ini</strong>
-                <p>
+              <div className="mt-4 rounded-xl border border-dashed border-[#34404d] px-5 py-6 text-center">
+                <FileBarChart size={25} className="mx-auto text-[#9bb2c4]" aria-hidden="true" />
+                <strong className="mt-2 block text-sm font-semibold text-[#fffffa]">
+                  Belum ada transaksi pada periode ini
+                </strong>
+                <p className="mx-auto mt-1 max-w-md text-sm text-[#9bb2c4]">
                   Coba pilih rentang tanggal lain atau catat transaksi baru
                   untuk mulai melihat laporan keuangan.
                 </p>
               </div>
             )}
 
-            <div className="reports-generated-at">
+            <div className="mt-4 text-xs text-[#71808e]">
               Laporan dibuat pada {formatDateTime(report.generatedAt)}
             </div>
           </>
         ) : !error ? (
-          <div className="reports-empty-state">
-            <strong>Data laporan belum tersedia.</strong>
+          <div className="mt-5 rounded-xl border border-[#293440] bg-[#0b1016] p-5 text-sm text-[#9bb2c4]">
+            Data laporan belum tersedia.
           </div>
         ) : null}
       </section>
 
       {exportError && (
-        <div className="reports-error" role="alert">
-          <CircleAlert size={21} aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-xl border border-[#6b3438] bg-[#2b171a] p-4 text-[#ffb4b4]" role="alert">
+          <CircleAlert size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <strong>Ekspor CSV gagal</strong>
-            <p>{exportError}</p>
+            <strong className="text-sm font-semibold text-[#fffffa]">Ekspor CSV gagal</strong>
+            <p className="mt-1 text-sm">{exportError}</p>
           </div>
         </div>
       )}

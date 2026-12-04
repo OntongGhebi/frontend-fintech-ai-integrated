@@ -45,7 +45,9 @@ export function AnimatedNumberValue({
       },
     });
 
-    return () => animation.cancel();
+    return () => {
+      animation.cancel();
+    };
   }, [duration, prefersReducedMotion, target]);
 
   return (
