@@ -1,11 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { FormEvent } from "react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import { Link } from "react-router-dom";
 import { ApiRequestError, apiClient } from "../lib/api-client";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
+import { CustomSelect } from "../components/ui/CustomSelect";
+import { hasActiveCategoryChildren } from "../lib/category-utils";
 import {
   ArrowDownRight,
   ArrowUpRight,
   CalendarClock,
+  CircleAlert,
   CirclePlus,
   Pencil,
   RefreshCw,
@@ -13,8 +25,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { InputField, SelectField } from "../components/ui/FormControls";
-import "./RecurringTransactionsPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 type TransactionType = "INCOME" | "EXPENSE";
 type Frequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
@@ -32,6 +44,10 @@ interface Category {
   type: string;
   isActive: boolean;
   deletedAt?: string | null;
+  children?: Array<{
+    isActive?: boolean;
+    deletedAt?: string | null;
+  }>;
 }
 interface CategoryResponse {
   data: Category[];
@@ -81,6 +97,15 @@ const FREQUENCIES: { value: Frequency; label: string }[] = [
   { value: "MONTHLY", label: "Bulanan" },
   { value: "YEARLY", label: "Tahunan" },
 ];
+
+const formFieldClassName =
+  "grid min-w-0 gap-[7px] text-[11px] font-medium text-[#d3dee7]";
+const formInputClassName =
+  "h-[41px] w-full min-w-0 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[11px] text-xs font-normal text-[#fffffa] outline-none transition-[border-color,box-shadow] placeholder:text-[#657687] focus:border-[#baff29]/70 focus:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)] disabled:cursor-not-allowed disabled:opacity-50";
+const primaryButtonClassName =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-[10px] border border-[#baff29] bg-[#baff29] px-4 text-xs font-semibold text-[#002a54] transition-[transform,background-color,box-shadow] hover:-translate-y-px hover:bg-[#caff55] hover:shadow-[0_6px_18px_rgb(186_255_41_/_14%)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-50";
+const secondaryButtonClassName =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-4 text-[11px] font-medium text-[#d3dee7] transition-colors hover:border-[#526579] hover:bg-[#171e27] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-50";
 
 function currency(value: number | string): string {
   return new Intl.NumberFormat("id-ID", {
@@ -139,6 +164,8 @@ function parseList(response: unknown): RecurringTransaction[] {
 }
 
 export function RecurringTransactionsPage() {
+  const pageRef = useRef<HTMLElement | null>(null);
+  const entrancePlayedRef = useRef(false);
   const [items, setItems] = useState<RecurringTransaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -154,6 +181,9 @@ export function RecurringTransactionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<RecurringForm>(EMPTY_FORM);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [itemToDelete, setItemToDelete] =
+    useState<RecurringTransaction | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -173,7 +203,10 @@ export function RecurringTransactionsPage() {
       );
       setCategories(
         categoryResponse.data.filter(
-          (category) => category.isActive && !category.deletedAt,
+          (category) =>
+            category.isActive &&
+            !category.deletedAt &&
+            !hasActiveCategoryChildren(category),
         ),
       );
     } catch (error) {
@@ -184,8 +217,73 @@ export function RecurringTransactionsPage() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => void loadData(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  useGSAP(
+    () => {
+      if (isLoading || entrancePlayedRef.current) return;
+      entrancePlayedRef.current = true;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        "[data-recurring-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.42,
+          stagger: 0.07,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [isLoading], revertOnUpdate: true },
+  );
+
+  useGSAP(
+    () => {
+      if (
+        (!isFormOpen && !itemToDelete) ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      const backdrop =
+        pageRef.current?.querySelector<HTMLElement>(
+          "[data-recurring-backdrop]",
+        );
+      const panel =
+        pageRef.current?.querySelector<HTMLElement>("[data-recurring-dialog]");
+      if (!backdrop || !panel) return;
+
+      gsap.fromTo(
+        backdrop,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.16, ease: "power1.out" },
+      );
+      gsap.fromTo(
+        panel,
+        { autoAlpha: 0, y: 10, scale: 0.99 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.22,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    {
+      scope: pageRef,
+      dependencies: [isFormOpen, itemToDelete],
+      revertOnUpdate: true,
+    },
+  );
 
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("id-ID");
@@ -259,6 +357,7 @@ export function RecurringTransactionsPage() {
     if (!isSaving) {
       setIsFormOpen(false);
       setEditingId(null);
+      setForm(EMPTY_FORM);
       setFormError("");
     }
   }
@@ -337,63 +436,55 @@ export function RecurringTransactionsPage() {
       setBusyId(null);
     }
   }
-  async function deleteItem(item: RecurringTransaction) {
-    const label =
-      item.description?.trim() ||
-      (item.type === "INCOME" ? "pemasukan rutin" : "pengeluaran rutin");
-    if (
-      !window.confirm(
-        `Hapus jadwal “${label}”? Tindakan ini tidak dapat dibatalkan.`,
-      )
-    )
-      return;
+  async function confirmDelete() {
+    if (!itemToDelete) return;
+    const item = itemToDelete;
     setBusyId(item.id);
-    setPageError("");
+    setDeleteError("");
     setSuccessMessage("");
     try {
       await apiClient.delete(`recurring-transactions/${item.id}`);
       setSuccessMessage("Jadwal transaksi berhasil dihapus.");
+      setItemToDelete(null);
       await loadData();
     } catch (error) {
-      setPageError(errorText(error));
+      setDeleteError(errorText(error));
     } finally {
       setBusyId(null);
     }
   }
 
   return (
-    <main className="recurring-page">
-      <header className="recurring-page-header">
-        <div>
-          <span className="recurring-eyebrow">AUTOMATION & PLANNING</span>
-          <h1>Recurring transactions</h1>
-          <p>
-            Atur pemasukan dan pengeluaran rutin agar jadwal keuanganmu tetap
-            terpantau.
-          </p>
-        </div>
-        <button
-          className="recurring-primary-button"
-          type="button"
-          onClick={openCreate}
-        >
-          <CirclePlus size={18} /> Tambah jadwal
-        </button>
-      </header>
-
+    <main
+      ref={pageRef}
+      className="mx-auto grid w-full min-w-0 max-w-[1440px] content-start gap-6 pb-8 text-[#fffffa] max-[640px]:gap-[17px]"
+    >
       {pageError && (
-        <div className="recurring-alert recurring-alert--error" role="alert">
-          <span>{pageError}</span>
-          <button type="button" onClick={() => void loadData()}>
+        <div
+          className="flex items-center gap-3 rounded-[10px] border border-[#693c43] bg-[#28161b] px-4 py-3 text-xs leading-relaxed text-[#ff9da5]"
+          role="alert"
+        >
+          <CircleAlert size={17} className="shrink-0" />
+          <span className="min-w-0 flex-1">{pageError}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded-md px-2 py-1 font-semibold text-current underline underline-offset-2 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#baff29]"
+            onClick={() => void loadData()}
+            disabled={isLoading}
+          >
             Coba lagi
           </button>
         </div>
       )}
       {successMessage && (
-        <div className="recurring-alert recurring-alert--success" role="status">
-          {successMessage}
+        <div
+          className="flex items-center gap-3 rounded-[10px] border border-[#255a45] bg-[#10251d] px-4 py-3 text-xs leading-relaxed text-[#8ce8ba]"
+          role="status"
+        >
+          <span className="min-w-0 flex-1">{successMessage}</span>
           <button
             type="button"
+            className="grid size-7 shrink-0 place-items-center rounded-md text-current transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#baff29]"
             aria-label="Tutup pesan"
             onClick={() => setSuccessMessage("")}
           >
@@ -403,101 +494,197 @@ export function RecurringTransactionsPage() {
       )}
 
       <section
-        className="recurring-metrics"
+        data-recurring-entrance
+        className="grid grid-cols-3 gap-[15px] max-[900px]:gap-3 max-[640px]:grid-cols-1"
         aria-label="Ringkasan transaksi berulang"
         aria-busy={isLoading}
       >
-        <article className="recurring-metric">
-          <span>Jadwal aktif</span>
-          <strong>{isLoading ? "—" : activeItems.length}</strong>
-          <small>Dari {items.length} jadwal tersimpan</small>
+        <article className="min-w-0 rounded-[15px] border border-[#293440] bg-[#111820] p-[18px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[#91a9bc]">Jadwal aktif</span>
+            <span className="grid size-9 place-items-center rounded-[10px] bg-[#1a2734] text-[#baff29]">
+              <CalendarClock size={17} />
+            </span>
+          </div>
+          <strong className="my-2 block text-[clamp(20px,2.2vw,24px)] font-semibold tracking-tight text-[#fffffa]">
+            {isLoading ? "—" : <AnimatedNumberValue value={activeItems.length} />}
+          </strong>
+          <small className="text-[10px] text-[#8297a9]">
+            Dari {items.length} jadwal tersimpan
+          </small>
         </article>
-        <article className="recurring-metric recurring-metric--income">
-          <span>Estimasi pemasukan / bulan</span>
-          <strong>{isLoading ? "—" : currency(monthlyIncome)}</strong>
-          <small>Berdasarkan jadwal aktif</small>
+        <article className="min-w-0 rounded-[15px] border border-[#293440] bg-[#111820] p-[18px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[#91a9bc]">
+              Estimasi pemasukan / bulan
+            </span>
+            <span className="grid size-9 place-items-center rounded-[10px] bg-[rgb(73_217_153_/_10%)] text-[#49d999]">
+              <ArrowDownRight size={18} />
+            </span>
+          </div>
+          <strong className="my-2 block [overflow-wrap:anywhere] text-[clamp(19px,2.2vw,24px)] font-semibold tracking-tight text-[#49d999]">
+            {isLoading ? (
+              "—"
+            ) : (
+              <AnimatedNumberValue
+                value={monthlyIncome}
+                format={currency}
+                duration={950}
+              />
+            )}
+          </strong>
+          <small className="text-[10px] text-[#8297a9]">
+            Berdasarkan jadwal aktif
+          </small>
         </article>
-        <article className="recurring-metric recurring-metric--expense">
-          <span>Estimasi pengeluaran / bulan</span>
-          <strong>{isLoading ? "—" : currency(monthlyExpense)}</strong>
-          <small>Berdasarkan jadwal aktif</small>
+        <article className="min-w-0 rounded-[15px] border border-[#293440] bg-[#111820] p-[18px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[#91a9bc]">
+              Estimasi pengeluaran / bulan
+            </span>
+            <span className="grid size-9 place-items-center rounded-[10px] bg-[rgb(255_111_125_/_10%)] text-[#ff7d89]">
+              <ArrowUpRight size={18} />
+            </span>
+          </div>
+          <strong className="my-2 block [overflow-wrap:anywhere] text-[clamp(19px,2.2vw,24px)] font-semibold tracking-tight text-[#ff7d89]">
+            {isLoading ? (
+              "—"
+            ) : (
+              <AnimatedNumberValue
+                value={monthlyExpense}
+                format={currency}
+                duration={950}
+              />
+            )}
+          </strong>
+          <small className="text-[10px] text-[#8297a9]">
+            Berdasarkan jadwal aktif
+          </small>
         </article>
       </section>
 
-      <section className="recurring-panel">
-        <div className="recurring-toolbar">
+      <section
+        data-recurring-entrance
+        className="min-w-0 overflow-hidden rounded-[16px] border border-[#293440] bg-[#111820] shadow-[0_4px_18px_rgb(0_0_0_/_12%)]"
+      >
+        <div className="flex items-center justify-between gap-4 px-[22px] pt-5 pb-4 max-[650px]:flex-col max-[650px]:items-stretch max-[650px]:px-4">
           <div>
-            <h2>Jadwal transaksi</h2>
-            <p>Kelola frekuensi, akun, dan status otomatisasi.</p>
+            <h2 className="m-0 text-base font-semibold tracking-tight">
+              Jadwal transaksi
+            </h2>
+            <p className="mt-1 text-[11px] text-[#91a9bc]">
+              Kelola frekuensi, akun, dan status otomatisasi.
+            </p>
           </div>
-          <button
-            className="recurring-icon-button"
-            type="button"
-            onClick={() => void loadData()}
-            disabled={isLoading}
-            aria-label="Muat ulang daftar"
-          >
-            <RefreshCw
-              size={17}
-              className={isLoading ? "recurring-spin" : ""}
-            />
-          </button>
+          <div className="flex shrink-0 items-center gap-2 max-[650px]:justify-end">
+            <button
+              className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[10px] text-[11px] font-semibold text-[#002a54] shadow-[0_2px_10px_rgb(186_255_41_/_14%)] transition-[background,border-color,transform] hover:border-[#d0ff68] hover:bg-[#d0ff68] active:translate-y-px focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:h-10 max-[650px]:min-h-10 max-[650px]:rounded-[10px] max-[380px]:gap-[5px] max-[380px]:px-[9px]"
+              type="button"
+              onClick={openCreate}
+            >
+              <CirclePlus size={15} /> Tambah jadwal
+            </button>
+            <button
+              className="grid size-[36px] shrink-0 place-items-center rounded-[9px] border border-[#34404d] bg-[#0b1016] text-[#b7c8d6] transition-colors hover:border-[#526579] hover:bg-[#1a2734] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-wait disabled:opacity-50"
+              type="button"
+              onClick={() => void loadData()}
+              disabled={isLoading}
+              aria-label="Muat ulang daftar"
+            >
+              <RefreshCw
+                size={16}
+                className={
+                  isLoading ? "animate-spin motion-reduce:animate-none" : ""
+                }
+              />
+            </button>
+          </div>
         </div>
-        <div className="recurring-filters">
-          <label className="recurring-search">
-            <Search size={17} />
-            <InputField
+
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] px-[22px] pb-[17px] max-[900px]:grid-cols-1 max-[900px]:justify-items-stretch max-[650px]:gap-3 max-[650px]:px-4">
+          <label className="flex h-9 w-full max-w-[420px] min-w-0 items-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[9px] text-[#91a9bc] transition-[border-color,background-color,box-shadow] focus-within:border-[#baff29] focus-within:bg-[#111820] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)] max-[900px]:max-w-none max-[650px]:h-10">
+            <Search size={16} aria-hidden="true" />
+            <input
+              className="block h-full w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[11px] text-[#fffffa] outline-none placeholder:text-[#657687]"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Cari nama, akun, atau kategori"
               aria-label="Cari jadwal"
             />
           </label>
-          <SelectField
-            aria-label="Filter tipe"
-            value={typeFilter}
-            onChange={(event) =>
-              setTypeFilter(event.target.value as "ALL" | TransactionType)
-            }
-          >
-            <option value="ALL">Semua tipe</option>
-            <option value="INCOME">Pemasukan</option>
-            <option value="EXPENSE">Pengeluaran</option>
-          </SelectField>
-          <SelectField
-            aria-label="Filter status"
-            value={activeFilter}
-            onChange={(event) =>
-              setActiveFilter(event.target.value as ActiveFilter)
-            }
-          >
-            <option value="ALL">Semua status</option>
-            <option value="ACTIVE">Aktif</option>
-            <option value="INACTIVE">Nonaktif</option>
-          </SelectField>
+          <div className="flex shrink-0 items-center gap-[10px] whitespace-nowrap text-[11px] text-[#9bb2c4] max-[650px]:w-full max-[650px]:flex-col max-[650px]:items-stretch">
+            <div className="flex items-center gap-[10px] max-[650px]:justify-between">
+              <span>Tipe</span>
+              <CustomSelect
+                id="recurring-type-filter"
+                label="Tipe"
+                value={typeFilter}
+                className="min-w-[155px] gap-0 [&>label]:sr-only"
+                options={[
+                  { value: "ALL", label: "Semua tipe" },
+                  { value: "INCOME", label: "Pemasukan" },
+                  { value: "EXPENSE", label: "Pengeluaran" },
+                ]}
+                onChange={(value) => {
+                  if (
+                    value === "ALL" ||
+                    value === "INCOME" ||
+                    value === "EXPENSE"
+                  ) {
+                    setTypeFilter(value);
+                  }
+                }}
+              />
+            </div>
+            <div className="flex items-center gap-[10px] max-[650px]:justify-between">
+              <span>Status</span>
+              <CustomSelect
+                id="recurring-active-filter"
+                label="Status"
+                value={activeFilter}
+                className="min-w-[155px] gap-0 [&>label]:sr-only"
+                options={[
+                  { value: "ALL", label: "Semua status" },
+                  { value: "ACTIVE", label: "Aktif" },
+                  { value: "INACTIVE", label: "Nonaktif" },
+                ]}
+                onChange={(value) => {
+                  if (
+                    value === "ALL" ||
+                    value === "ACTIVE" ||
+                    value === "INACTIVE"
+                  ) {
+                    setActiveFilter(value);
+                  }
+                }}
+              />
+            </div>
+          </div>
         </div>
+
         {isLoading ? (
-          <div className="recurring-loading" role="status">
+          <div className="grid min-h-52 place-content-center justify-items-center gap-3 p-8 text-center text-xs text-[#91a9bc]" role="status">
+            <RefreshCw size={22} className="animate-spin text-[#baff29] motion-reduce:animate-none" />
             Memuat jadwal transaksi…
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="recurring-empty">
-            <span className="recurring-empty-icon">
+          <div className="grid min-h-64 place-content-center justify-items-center gap-3 p-8 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#1a2734] text-[#baff29]">
               <CalendarClock size={25} />
             </span>
-            <h3>
+            <h3 className="m-0 text-base font-semibold text-[#fffffa]">
               {items.length === 0
                 ? "Belum ada transaksi berulang"
                 : "Tidak ada jadwal yang cocok"}
             </h3>
-            <p>
+            <p className="max-w-[440px] text-xs leading-relaxed text-[#91a9bc]">
               {items.length === 0
                 ? "Buat jadwal pertama untuk mengelola pemasukan atau pengeluaran rutin."
                 : "Coba ubah kata kunci atau filter yang dipilih."}
             </p>
             {items.length === 0 && (
               <button
-                className="recurring-primary-button"
+                className={primaryButtonClassName}
                 type="button"
                 onClick={openCreate}
               >
@@ -506,28 +693,32 @@ export function RecurringTransactionsPage() {
             )}
           </div>
         ) : (
-          <div className="recurring-table-wrap">
-            <table className="recurring-table">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[970px] border-collapse text-left">
               <thead>
-                <tr>
-                  <th>Jadwal</th>
-                  <th>Akun & kategori</th>
-                  <th>Frekuensi</th>
-                  <th>Berikutnya</th>
-                  <th>Nominal</th>
-                  <th>Status</th>
-                  <th>
+                <tr className="bg-[#171e27]">
+                  {["Jadwal", "Akun & kategori", "Frekuensi", "Berikutnya", "Nominal", "Status"].map((heading) => (
+                    <th key={heading} className="px-[17px] py-3 text-[10px] font-semibold tracking-wide text-[#91a9bc]">
+                      {heading}
+                    </th>
+                  ))}
+                  <th className="px-[17px] py-3 text-right text-[10px] font-semibold tracking-wide text-[#91a9bc]">
                     <span className="sr-only">Aksi</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="recurring-title-cell">
+                  <tr key={item.id} className="border-t border-[#242f3a] transition-colors hover:bg-[#141c25]">
+                    <td className="px-[17px] py-[14px]">
+                      <div className="flex min-w-[190px] items-center gap-3">
                         <span
-                          className={`recurring-type-icon recurring-type-icon--${item.type.toLowerCase()}`}
+                          className={`grid size-[38px] shrink-0 place-items-center rounded-[11px] ${
+                            item.type === "INCOME"
+                              ? "bg-[rgb(73_217_153_/_10%)] text-[#49d999]"
+                              : "bg-[rgb(255_111_125_/_10%)] text-[#ff7d89]"
+                          }`}
+                          aria-hidden="true"
                         >
                           {item.type === "INCOME" ? (
                             <ArrowDownRight size={17} />
@@ -535,14 +726,14 @@ export function RecurringTransactionsPage() {
                             <ArrowUpRight size={17} />
                           )}
                         </span>
-                        <div>
-                          <strong>
+                        <div className="grid min-w-0 gap-1">
+                          <strong className="max-w-[230px] truncate text-xs font-semibold text-[#fffffa]">
                             {item.description?.trim() ||
                               (item.type === "INCOME"
                                 ? "Pemasukan rutin"
                                 : "Pengeluaran rutin")}
                           </strong>
-                          <small>
+                          <small className="text-[10px] text-[#8297a9]">
                             {item.type === "INCOME"
                               ? "Pemasukan"
                               : "Pengeluaran"}
@@ -550,75 +741,110 @@ export function RecurringTransactionsPage() {
                         </div>
                       </div>
                     </td>
-                    <td>
-                      <strong>
-                        {item.account?.name ??
-                          accounts.find(
-                            (account) => account.id === item.accountId,
-                          )?.name ??
-                          "Akun"}
-                      </strong>
-                      <small>
-                        {item.category?.name ??
-                          categories.find(
-                            (category) => category.id === item.categoryId,
-                          )?.name ??
-                          "Tanpa kategori"}
-                      </small>
+                    <td className="px-[17px] py-[14px]">
+                      <div className="grid gap-1">
+                        <strong className="text-[11px] font-medium text-[#d3dee7]">
+                          {item.account?.name ??
+                            accounts.find(
+                              (account) => account.id === item.accountId,
+                            )?.name ??
+                            "Akun"}
+                        </strong>
+                        <small className="text-[10px] text-[#8297a9]">
+                          {item.category?.name ??
+                            categories.find(
+                              (category) => category.id === item.categoryId,
+                            )?.name ??
+                            "Tanpa kategori"}
+                        </small>
+                      </div>
                     </td>
-                    <td>{frequencyLabel(item.frequency)}</td>
-                    <td>{dateLabel(item.nextRunAt)}</td>
-                    <td>
+                    <td className="whitespace-nowrap px-[17px] py-[14px] text-[11px] text-[#d3dee7]">
+                      {frequencyLabel(item.frequency)}
+                    </td>
+                    <td className="whitespace-nowrap px-[17px] py-[14px] text-[11px] text-[#91a9bc]">
+                      {dateLabel(item.nextRunAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-[17px] py-[14px]">
                       <strong
-                        className={
+                        className={`text-xs font-semibold ${
                           item.type === "INCOME"
-                            ? "recurring-amount-income"
-                            : "recurring-amount-expense"
-                        }
+                            ? "text-[#49d999]"
+                            : "text-[#ff7d89]"
+                        }`}
                       >
                         {item.type === "INCOME" ? "+" : "−"}
                         {currency(item.amount)}
                       </strong>
                     </td>
-                    <td>
+                    <td className="px-[17px] py-[14px]">
                       <span
-                        className={`recurring-status-pill ${item.isActive ? "is-active" : "is-inactive"}`}
+                        className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-medium ${
+                          item.isActive
+                            ? "border-[#255a45] bg-[#10251d] text-[#8ce8ba]"
+                            : "border-[#34404d] bg-[#1a2734] text-[#a6b6c3]"
+                        }`}
                       >
                         {item.isActive ? "Aktif" : "Nonaktif"}
                       </span>
                     </td>
-                    <td>
-                      <div className="recurring-row-actions">
+                    <td className="px-[17px] py-[14px] text-right">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          className="recurring-icon-button"
+                          className="grid size-[34px] place-items-center rounded-[9px] border border-[#34404d] bg-[#0b1016] text-[#b7c8d6] transition-colors hover:border-[#526579] hover:bg-[#1a2734] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-40"
                           onClick={() => openEdit(item)}
                           aria-label={`Edit ${item.description || "jadwal"}`}
                           title="Edit"
+                          disabled={busyId === item.id}
                         >
-                          <Pencil size={16} />
+                          <Pencil size={15} />
                         </button>
                         <button
                           type="button"
-                          className="recurring-text-action"
+                          role="switch"
+                          aria-checked={item.isActive}
+                          aria-label={`${item.isActive ? "Nonaktifkan" : "Aktifkan"} ${item.description || "jadwal transaksi"}`}
+                          title={item.isActive ? "Nonaktifkan jadwal" : "Aktifkan jadwal"}
+                          className={`relative inline-flex h-6 w-11 shrink-0 appearance-none items-center justify-start overflow-hidden rounded-full border p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] disabled:cursor-wait disabled:opacity-60 ${
+                            item.isActive
+                              ? "border-[#baff29] bg-[#baff29]"
+                              : "border-[#526579] bg-[#293440]"
+                          }`}
                           disabled={busyId === item.id}
                           onClick={() => void toggleActive(item)}
                         >
-                          {busyId === item.id
-                            ? "…"
-                            : item.isActive
-                              ? "Nonaktifkan"
-                              : "Aktifkan"}
+                          <span className="sr-only">
+                            {item.isActive ? "Aktif" : "Nonaktif"}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`absolute left-0.5 top-1/2 grid size-4 -translate-y-1/2 place-items-center rounded-full shadow-sm transition-transform ${
+                              item.isActive
+                                ? "translate-x-6 bg-[#002a54] text-[#baff29]"
+                                : "translate-x-0 bg-[#d3dee7] text-[#34404d]"
+                            }`}
+                          >
+                            {busyId === item.id && (
+                              <RefreshCw
+                                size={10}
+                                className="animate-spin motion-reduce:animate-none"
+                              />
+                            )}
+                          </span>
                         </button>
                         <button
                           type="button"
-                          className="recurring-icon-button recurring-icon-button--danger"
+                          className="grid size-[34px] place-items-center rounded-[9px] border border-[#34404d] bg-[#0b1016] text-[#ff9da5] transition-colors hover:border-[#8d4a53] hover:bg-[#28161b] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-wait disabled:opacity-40"
                           disabled={busyId === item.id}
-                          onClick={() => void deleteItem(item)}
+                          onClick={() => {
+                            setDeleteError("");
+                            setItemToDelete(item);
+                          }}
                           aria-label={`Hapus ${item.description || "jadwal"}`}
                           title="Hapus"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </td>
@@ -629,7 +855,7 @@ export function RecurringTransactionsPage() {
           </div>
         )}
         {!isLoading && filteredItems.length > 0 && (
-          <div className="recurring-list-footer">
+          <div className="border-t border-[#242f3a] px-[22px] py-3 text-[10px] text-[#8297a9] max-[640px]:px-4">
             Menampilkan {filteredItems.length} dari {items.length} jadwal
           </div>
         )}
@@ -637,22 +863,26 @@ export function RecurringTransactionsPage() {
 
       {isFormOpen && (
         <div
-          className="recurring-modal-backdrop"
+          data-recurring-backdrop
+          className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[#05080c]/75 p-5 backdrop-blur-[4px] max-[640px]:p-3"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeForm();
           }}
         >
           <section
-            className="recurring-modal"
+            data-recurring-dialog
+            className="max-h-[min(90vh,820px)] w-full max-w-[570px] overflow-y-auto rounded-[16px] border border-[#34404d] bg-[#111820] text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_55%)] max-[640px]:max-h-[calc(100dvh-24px)] max-[640px]:rounded-[14px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="recurring-form-title"
           >
-            <header className="recurring-modal-header">
+            <header className="flex items-start justify-between gap-4 border-b border-[#293440] px-6 py-5 max-[640px]:px-[17px]">
               <div>
-                <span className="recurring-eyebrow">RECURRING SETUP</span>
-                <h2 id="recurring-form-title">
+                <span className="mb-2 block text-[10px] font-semibold tracking-[0.13em] text-[#91a9bc]">
+                  RECURRING SETUP
+                </span>
+                <h2 id="recurring-form-title" className="m-0 text-lg font-semibold tracking-tight">
                   {editingId
                     ? "Edit jadwal transaksi"
                     : "Buat jadwal transaksi"}
@@ -660,46 +890,59 @@ export function RecurringTransactionsPage() {
               </div>
               <button
                 type="button"
-                className="recurring-icon-button"
+                className="grid size-[34px] shrink-0 place-items-center rounded-[9px] border border-[#34404d] bg-[#0b1016] text-[#91a9bc] transition-colors hover:bg-[#1a2734] hover:text-[#fffffa] focus-visible:outline-2 focus-visible:outline-[#baff29]"
                 onClick={closeForm}
                 aria-label="Tutup formulir"
+                disabled={isSaving}
               >
-                <X size={19} />
+                <X size={18} />
               </button>
             </header>
             <form
               onSubmit={(event) => void handleSubmit(event)}
-              className="recurring-form"
+              className="grid gap-[15px] p-6 max-[640px]:gap-[14px] max-[640px]:p-[17px]"
             >
               <div
-                className="recurring-type-switch"
+                className="grid grid-cols-2 gap-2 rounded-[10px] border border-[#293440] bg-[#0b1016] p-1"
                 role="group"
                 aria-label="Tipe transaksi"
               >
                 <button
                   type="button"
-                  className={form.type === "EXPENSE" ? "selected expense" : ""}
+                  className={`min-h-10 rounded-[8px] px-3 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#baff29] ${
+                    form.type === "EXPENSE"
+                      ? "bg-[rgb(255_111_125_/_12%)] text-[#ff9da5]"
+                      : "text-[#91a9bc] hover:bg-[#171e27] hover:text-[#fffffa]"
+                  }`}
                   onClick={() => {
                     updateForm("type", "EXPENSE");
                     updateForm("categoryId", "");
                   }}
+                  aria-pressed={form.type === "EXPENSE"}
                 >
                   Pengeluaran
                 </button>
                 <button
                   type="button"
-                  className={form.type === "INCOME" ? "selected income" : ""}
+                  className={`min-h-10 rounded-[8px] px-3 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#baff29] ${
+                    form.type === "INCOME"
+                      ? "bg-[rgb(73_217_153_/_12%)] text-[#49d999]"
+                      : "text-[#91a9bc] hover:bg-[#171e27] hover:text-[#fffffa]"
+                  }`}
                   onClick={() => {
                     updateForm("type", "INCOME");
                     updateForm("categoryId", "");
                   }}
+                  aria-pressed={form.type === "INCOME"}
                 >
                   Pemasukan
                 </button>
               </div>
-              <label>
-                Nama / deskripsi{" "}
-                <InputField
+
+              <label className={formFieldClassName}>
+                Nama / deskripsi
+                <input
+                  className={formInputClassName}
                   maxLength={500}
                   value={form.description}
                   onChange={(event) =>
@@ -708,10 +951,11 @@ export function RecurringTransactionsPage() {
                   placeholder="Contoh: Langganan internet bulanan"
                 />
               </label>
-              <div className="recurring-form-grid">
-                <label>
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <label className={formFieldClassName}>
                   Nominal (IDR)
-                  <InputField
+                  <input
+                    className={formInputClassName}
                     required
                     inputMode="decimal"
                     value={form.amount}
@@ -721,100 +965,105 @@ export function RecurringTransactionsPage() {
                     placeholder="150000"
                   />
                 </label>
-                <label>
-                  Frekuensi
-                  <SelectField
-                    value={form.frequency}
-                    onChange={(event) =>
-                      updateForm("frequency", event.target.value as Frequency)
+                <CustomSelect
+                  id="recurring-frequency"
+                  label="Frekuensi"
+                  value={form.frequency}
+                  options={FREQUENCIES}
+                  onChange={(value) => {
+                    if (
+                      value === "DAILY" ||
+                      value === "WEEKLY" ||
+                      value === "MONTHLY" ||
+                      value === "YEARLY"
+                    ) {
+                      updateForm("frequency", value);
                     }
-                  >
-                    {FREQUENCIES.map((frequency) => (
-                      <option key={frequency.value} value={frequency.value}>
-                        {frequency.label}
-                      </option>
-                    ))}
-                  </SelectField>
-                </label>
-              </div>
-              <label>
-                Akun{" "}
-                <SelectField
+                  }}
                   required
-                  value={form.accountId}
-                  onChange={(event) =>
-                    updateForm("accountId", event.target.value)
-                  }
-                >
-                  <option value="">Pilih akun</option>
-                  {accounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
+                />
+              </div>
+              <CustomSelect
+                id="recurring-account"
+                label="Akun"
+                value={form.accountId}
+                options={[
+                  { value: "", label: "Pilih akun" },
+                  ...accounts.map((account) => ({
+                    value: account.id,
+                    label: account.name,
+                  })),
+                ]}
+                onChange={(value) => updateForm("accountId", value)}
+                required
+              />
               {accounts.length === 0 && (
-                <p className="recurring-field-hint">
+                <p className="-mt-2 text-[10px] leading-relaxed text-[#91a9bc]">
                   Belum ada akun IDR aktif. Tambahkan akun terlebih dahulu di{" "}
-                  <Link to="/accounts" onClick={closeForm}>
+                  <Link
+                    className="font-semibold text-[#baff29] underline underline-offset-2 hover:text-[#d4ff7c]"
+                    to="/accounts"
+                    onClick={closeForm}
+                  >
                     halaman Accounts
                   </Link>
                   .
                 </p>
               )}
-              <label>
-                Kategori (opsional)
-                <SelectField
-                  value={form.categoryId}
-                  onChange={(event) =>
-                    updateForm("categoryId", event.target.value)
-                  }
-                >
-                  <option value="">Tanpa kategori</option>
-                  {eligibleCategories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
-              <div className="recurring-form-grid">
-                <label>
+              <CustomSelect
+                id="recurring-category"
+                label="Kategori (opsional)"
+                value={form.categoryId}
+                options={[
+                  { value: "", label: "Tanpa kategori" },
+                  ...eligibleCategories.map((category) => ({
+                    value: category.id,
+                    label: category.name,
+                  })),
+                ]}
+                onChange={(value) => updateForm("categoryId", value)}
+              />
+              <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+                <label className={formFieldClassName}>
                   Tanggal mulai
-                  <InputField
+                  <input
+                    className={formInputClassName}
                     type="date"
                     required
                     value={form.startDate}
                     onChange={(event) =>
                       updateForm("startDate", event.target.value)
                     }
+                    style={{ colorScheme: "dark" }}
                   />
                 </label>
-                <label>
+                <label className={formFieldClassName}>
                   Tanggal akhir (opsional)
-                  <InputField
+                  <input
+                    className={formInputClassName}
                     type="date"
                     min={form.startDate || undefined}
                     value={form.endDate}
                     onChange={(event) =>
                       updateForm("endDate", event.target.value)
                     }
+                    style={{ colorScheme: "dark" }}
                   />
                 </label>
               </div>
               {formError && (
                 <div
-                  className="recurring-alert recurring-alert--error"
+                  className="flex items-start gap-2.5 rounded-[9px] border border-[#693c43] bg-[#28161b] px-3 py-2.5 text-[11px] leading-relaxed text-[#ff9da5]"
                   role="alert"
                 >
-                  {formError}
+                  <CircleAlert size={16} className="mt-0.5 shrink-0" />
+                  <span>{formError}</span>
                 </div>
               )}
-              <div className="recurring-modal-actions">
+              <div className="flex flex-wrap items-center justify-end gap-[9px] border-t border-[#293440] pt-[14px] max-[640px]:flex-col-reverse max-[640px]:items-stretch">
                 <button
                   type="button"
-                  className="recurring-secondary-button"
+                  className={`${secondaryButtonClassName} max-[640px]:w-full`}
                   onClick={closeForm}
                   disabled={isSaving}
                 >
@@ -822,7 +1071,7 @@ export function RecurringTransactionsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="recurring-primary-button"
+                  className={`${primaryButtonClassName} max-[640px]:w-full`}
                   disabled={isSaving || accounts.length === 0}
                 >
                   {isSaving
@@ -833,6 +1082,71 @@ export function RecurringTransactionsPage() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {itemToDelete && (
+        <div
+          data-recurring-backdrop
+          className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[#05080c]/75 p-5 backdrop-blur-[4px] max-[640px]:p-3"
+        >
+          <section
+            data-recurring-dialog
+            className="w-full max-w-[440px] rounded-[16px] border border-[#34404d] bg-[#111820] p-6 text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_55%)] max-[640px]:p-[17px]"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="recurring-delete-title"
+            aria-describedby="recurring-delete-description"
+          >
+            <span className="grid size-11 place-items-center rounded-xl border border-[#704248] bg-[#28161b] text-[#ff9da5]">
+              <Trash2 size={21} />
+            </span>
+            <h2 id="recurring-delete-title" className="mt-3 mb-2 text-base font-semibold">
+              Hapus jadwal?
+            </h2>
+            <p id="recurring-delete-description" className="m-0 text-[11px] leading-relaxed text-[#a6b6c3]">
+              Jadwal{" "}
+              <strong className="text-[#fffffa]">
+                {itemToDelete.description?.trim() ||
+                  (itemToDelete.type === "INCOME"
+                    ? "pemasukan rutin"
+                    : "pengeluaran rutin")}
+              </strong>{" "}
+              akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.
+            </p>
+            {deleteError && (
+              <div
+                className="mt-3 flex items-start gap-2.5 rounded-[9px] border border-[#693c43] bg-[#28161b] px-3 py-2.5 text-[11px] leading-relaxed text-[#ff9da5]"
+                role="alert"
+              >
+                <CircleAlert size={16} className="mt-0.5 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+            <div className="mt-[19px] flex flex-wrap items-center justify-end gap-[9px] border-t border-[#293440] pt-[14px] max-[640px]:flex-col-reverse max-[640px]:items-stretch">
+              <button
+                type="button"
+                className={`${secondaryButtonClassName} max-[640px]:w-full`}
+                onClick={() => {
+                  setItemToDelete(null);
+                  setDeleteError("");
+                }}
+                disabled={busyId === itemToDelete.id}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#8d4a53] bg-[#6b3038] px-4 text-[11px] font-semibold text-[#fff1f2] transition-colors hover:bg-[#7c3841] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] disabled:cursor-wait disabled:opacity-50 max-[640px]:w-full"
+                onClick={() => void confirmDelete()}
+                disabled={busyId === itemToDelete.id}
+              >
+                {busyId === itemToDelete.id
+                  ? "Menghapus…"
+                  : "Ya, hapus jadwal"}
+              </button>
+            </div>
           </section>
         </div>
       )}
