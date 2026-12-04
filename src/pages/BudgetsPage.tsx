@@ -34,11 +34,26 @@ gsap.registerPlugin(useGSAP);
 
 type BudgetStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
 type BudgetPeriod = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
+type BudgetScopeType =
+  | "ALL_EXPENSES"
+  | "CATEGORY"
+  | "CATEGORY_GROUP"
+  | "CUSTOM";
 type PerformanceStatus = "ON_TRACK" | "NEAR_LIMIT" | "OVER_BUDGET";
 
 interface BudgetCategory {
   id: string;
   name: string;
+}
+
+interface BudgetAllocation {
+  periodStart: string;
+  amount: string | number;
+}
+
+interface BudgetCategoryScope {
+  categoryId: string;
+  category?: BudgetCategory;
 }
 
 interface Budget {
@@ -51,6 +66,11 @@ interface Budget {
   status: BudgetStatus;
   categoryId?: string | null;
   category?: BudgetCategory | null;
+  scopeType?: BudgetScopeType;
+  scopeCategoryId?: string | null;
+  scopeCategory?: BudgetCategory | null;
+  categoryScopes?: BudgetCategoryScope[];
+  allocations?: BudgetAllocation[];
   createdAt?: string;
 }
 
@@ -122,6 +142,67 @@ function formatDate(value: string | null | undefined): string {
   return Number.isNaN(date.getTime())
     ? "Tanggal tidak tersedia"
     : dateFormatter.format(date);
+}
+
+function getCurrentMonthStart(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+
+  if (!year || !month) {
+    throw new Error("Tanggal bulan berjalan tidak dapat ditentukan.");
+  }
+
+  return `${year}-${month}-01`;
+}
+
+function getMonthEnd(monthStart: string): string {
+  const [year, month] = monthStart.split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
+function getAllocationForMonth(
+  budget: Budget,
+  monthStart: string,
+): BudgetAllocation | undefined {
+  return budget.allocations?.find(
+    (allocation) => allocation.periodStart.slice(0, 10) === monthStart,
+  );
+}
+
+function canEditAllocationForMonth(budget: Budget, monthStart: string): boolean {
+  const budgetStartMonth = `${budget.startDate.slice(0, 7)}-01`;
+  const budgetEndMonth = budget.endDate
+    ? `${budget.endDate.slice(0, 7)}-01`
+    : null;
+
+  return (
+    budgetStartMonth <= monthStart &&
+    (!budgetEndMonth || budgetEndMonth >= monthStart)
+  );
+}
+
+function getBudgetScopeLabel(budget: Budget): string {
+  const scopeType =
+    budget.scopeType ?? (budget.categoryId ? "CATEGORY" : "ALL_EXPENSES");
+
+  if (scopeType === "CATEGORY") {
+    return budget.scopeCategory?.name ?? budget.category?.name ?? "Kategori";
+  }
+
+  if (scopeType === "CATEGORY_GROUP") {
+    return `${budget.scopeCategory?.name ?? "Kelompok kategori"} · termasuk subkategori`;
+  }
+
+  if (scopeType === "CUSTOM") {
+    return `${budget.categoryScopes?.length ?? 0} kategori pilihan`;
+  }
+
+  return "Semua kategori";
 }
 
 function getUsage(value: string | number): number {
@@ -233,6 +314,7 @@ function parsePerformance(response: unknown): BudgetPerformance[] {
 export function BudgetsPage() {
   const pageRef = useRef<HTMLElement | null>(null);
   const hasPlayedEntranceRef = useRef(false);
+  const currentMonthStart = getCurrentMonthStart();
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [performance, setPerformance] = useState<BudgetPerformance[]>([]);
 
@@ -259,9 +341,17 @@ export function BudgetsPage() {
     setIsRefreshing(true);
 
     try {
+      const monthStart = getCurrentMonthStart();
+      const budgetParams = new URLSearchParams({ month: monthStart });
+      const performanceParams = new URLSearchParams({
+        startDate: monthStart,
+        endDate: getMonthEnd(monthStart),
+      });
       const [budgetResult, performanceResult] = await Promise.allSettled([
-        apiClient.get<unknown>("/budgets"),
-        apiClient.get<unknown>("/dashboard/budgets/performance"),
+        apiClient.get<unknown>(`/budgets?${budgetParams.toString()}`),
+        apiClient.get<unknown>(
+          `/dashboard/budgets/performance?${performanceParams.toString()}`,
+        ),
       ]);
 
       if (budgetResult.status === "fulfilled") {
@@ -374,11 +464,13 @@ export function BudgetsPage() {
 
     return budgets.filter((budget) => {
       const categoryName = budget.category?.name ?? "";
+      const scopeName = getBudgetScopeLabel(budget);
 
       const matchesSearch =
         !query ||
         budget.name.toLocaleLowerCase("id-ID").includes(query) ||
-        categoryName.toLocaleLowerCase("id-ID").includes(query);
+        categoryName.toLocaleLowerCase("id-ID").includes(query) ||
+        scopeName.toLocaleLowerCase("id-ID").includes(query);
 
       const matchesStatus =
         statusFilter === "ALL" || budget.status === statusFilter;
@@ -401,7 +493,12 @@ export function BudgetsPage() {
 
   const totalBudget = budgets
     .filter((budget) => budget.status === "ACTIVE")
-    .reduce((sum, budget) => sum + toAmount(budget.amount), 0);
+    .reduce(
+      (sum, budget) =>
+        sum +
+        toAmount(getAllocationForMonth(budget, currentMonthStart)?.amount),
+      0,
+    );
 
   const totalSpent = performance.reduce(
     (sum, item) => sum + toAmount(item.actualAmount),
@@ -419,14 +516,34 @@ export function BudgetsPage() {
   };
 
   const openEditForm = (budget: Budget) => {
+    const allocation = getAllocationForMonth(budget, currentMonthStart);
+    const allocationEditable = canEditAllocationForMonth(
+      budget,
+      currentMonthStart,
+    );
     setEditingBudget({
       id: budget.id,
       name: budget.name,
-      amount: String(budget.amount),
+      amount:
+        allocationEditable && allocation ? String(allocation.amount) : "",
+      allocationAmount:
+        allocationEditable && allocation ? String(allocation.amount) : null,
+      allocationPeriodStart: currentMonthStart,
+      allocationEditable,
       period: budget.period,
       startDate: budget.startDate,
       endDate: budget.endDate ?? null,
       categoryId: budget.categoryId ?? budget.category?.id ?? null,
+      scopeType:
+        budget.scopeType ??
+        (budget.categoryId ? "CATEGORY" : "ALL_EXPENSES"),
+      scopeCategoryId:
+        budget.scopeCategoryId ??
+        budget.scopeCategory?.id ??
+        budget.categoryId ??
+        budget.category?.id ??
+        null,
+      categoryIds: budget.categoryScopes?.map((scope) => scope.categoryId) ?? [],
       status: budget.status,
       category: budget.category ?? null,
     });
@@ -482,53 +599,6 @@ export function BudgetsPage() {
       ref={pageRef}
       className="grid w-full min-w-0 content-start gap-6 text-[13px] leading-[1.5] text-[#fffffa] max-[600px]:gap-[18px]"
     >
-      <header
-        data-budget-entrance
-        className="flex flex-wrap items-start justify-between gap-5 max-[650px]:flex-col"
-      >
-        <div>
-          <p className="mb-2 text-[10px] font-bold tracking-[0.12em] text-[#baff29]">
-            BUDGET MANAGEMENT
-          </p>
-          <h1 className="m-0 text-[clamp(25px,3vw,34px)] font-bold leading-[1.2] tracking-[-0.035em] text-[#fffffa]">
-            Anggaran
-          </h1>
-          <p className="mt-2.5 mb-0 max-w-[650px] text-[13px] leading-[1.7] text-[#9bb2c4]">
-            Pantau batas pengeluaran, penggunaan anggaran, dan kondisi
-            keuanganmu dalam satu halaman.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-[10px] max-[650px]:w-full max-[650px]:[&>button]:flex-1 max-[480px]:flex-col max-[480px]:items-stretch">
-          <button
-            type="button"
-            className="inline-flex min-h-[42px] items-center justify-center gap-[9px] rounded-[10px] border border-[#293440] bg-[#11161d] px-[14px] text-xs font-semibold text-[#b0c1d0] transition-colors hover:border-[#526579] hover:bg-[#171e27] hover:text-[#fffffa] disabled:cursor-wait disabled:opacity-65 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[480px]:w-full"
-            onClick={() => setReloadKey((value) => value + 1)}
-            disabled={isRefreshing}
-          >
-            <RefreshCw
-              size={16}
-              className={
-                isRefreshing
-                  ? "animate-spin motion-reduce:animate-none"
-                  : ""
-              }
-              aria-hidden="true"
-            />
-            {isRefreshing ? "Memperbarui..." : "Perbarui data"}
-          </button>
-
-          <button
-            type="button"
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#baff29] bg-[#baff29] px-[15px] text-xs font-semibold text-[#002a54] transition-colors hover:border-[#d0ff68] hover:bg-[#d0ff68] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-[3px] max-[480px]:w-full"
-            onClick={openCreateForm}
-          >
-            <Plus size={17} aria-hidden="true" />
-            <span>Buat budget</span>
-          </button>
-        </div>
-      </header>
-
       {pageError && (
         <section
           className="flex items-start gap-3 rounded-xl border border-[#6b3438] bg-[#2b171a] p-[14px_16px] text-[#ffb4b4]"
@@ -581,7 +651,7 @@ export function BudgetsPage() {
             <Wallet size={20} aria-hidden="true" />
           </span>
           <span className="text-[11px] leading-[1.5] text-[#9bb2c4]">
-            Total batas anggaran aktif
+            Total alokasi budget bulan ini
           </span>
           <strong className="max-w-full [overflow-wrap:anywhere] text-[clamp(15px,1.5vw,20px)] font-semibold tracking-[-0.035em] text-[#fffffa]">
             <AnimatedNumberValue value={totalBudget} format={formatCurrency} />
@@ -654,48 +724,88 @@ export function BudgetsPage() {
 
       <section
         data-budget-entrance
-        className="min-w-0 rounded-[15px] border border-[#293440] bg-[#11161d] p-[22px] shadow-[0_12px_30px_rgb(0_0_0_/_16%)] max-[650px]:p-[14px]"
+        className="min-w-0 overflow-hidden rounded-[15px] border border-[#293440] bg-[#11161d] shadow-[0_12px_30px_rgb(0_0_0_/_16%)]"
       >
-        <div className="flex items-center justify-between gap-[14px]">
+        <div className="flex items-center justify-between gap-5 border-b border-[#293440] px-[22px] py-[21px] max-[650px]:items-start max-[650px]:flex-col max-[650px]:gap-[13px] max-[650px]:px-[14px] max-[650px]:py-[17px]">
           <div>
-            <h2 className="m-0 text-[15px] font-bold tracking-[-0.025em] text-[#fffffa]">
+            <h2 className="m-0 mb-[5px] text-[15px] font-bold leading-[1.4] tracking-[-0.025em] text-[#fffffa]">
               Daftar anggaran
             </h2>
-            <p className="mt-1.5 mb-0 text-xs text-[#9bb2c4]">
+            <p className="m-0 text-[13px] leading-[1.7] text-[#9bb2c4]">
               {filteredBudgets.length} dari {budgets.length} anggaran
             </p>
           </div>
+
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-[9px] max-[650px]:w-full max-[650px]:[&>button]:flex-1 max-[380px]:gap-[7px]">
+            <button
+              type="button"
+              className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-[9px] border border-[#293440] bg-[#171e27] px-[10px] text-[11px] font-semibold text-[#b0c1d0] transition-[background,border-color,transform] hover:border-[#526579] hover:bg-[#1d2732] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:h-10 max-[650px]:min-h-10 max-[650px]:rounded-[10px] max-[380px]:gap-[5px] max-[380px]:px-[9px] max-[380px]:text-[11px]"
+              onClick={() => setReloadKey((value) => value + 1)}
+              disabled={isRefreshing}
+              aria-label="Segarkan daftar anggaran"
+            >
+              <RefreshCw
+                size={15}
+                strokeWidth={1.8}
+                className={
+                  isRefreshing
+                    ? "animate-spin motion-reduce:animate-none"
+                    : ""
+                }
+                aria-hidden="true"
+              />
+              {isRefreshing ? "Memuat..." : "Segarkan"}
+            </button>
+
+            <button
+              type="button"
+              className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[10px] text-[11px] font-semibold text-[#002a54] shadow-[0_2px_10px_rgb(186_255_41_/_14%)] transition-[background,border-color,transform] hover:border-[#d0ff68] hover:bg-[#d0ff68] active:translate-y-px focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:h-10 max-[650px]:min-h-10 max-[650px]:rounded-[10px] max-[380px]:gap-[5px] max-[380px]:px-[9px] max-[380px]:text-[11px]"
+              onClick={openCreateForm}
+            >
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              Buat budget
+            </button>
+          </div>
         </div>
 
-        <div className="my-[18px] flex items-end gap-[13px] max-[900px]:flex-col max-[900px]:items-stretch">
-          <label className="flex min-h-[41px] min-w-0 flex-1 items-center gap-[10px] rounded-[10px] border border-[#34404d] bg-[#0b1016] px-3 text-[#91a9bc] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)]">
-            <Search size={17} aria-hidden="true" />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] border-b border-[#293440] px-[22px] py-4 max-[900px]:grid-cols-1 max-[900px]:justify-items-stretch max-[650px]:gap-3 max-[650px]:px-[14px] max-[650px]:py-[14px]">
+          <label className="flex h-9 w-full max-w-[420px] min-w-0 items-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[9px] text-[#91a9bc] transition-[border-color,background-color,box-shadow] focus-within:border-[#baff29] focus-within:bg-[#111820] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)] max-[900px]:max-w-none max-[650px]:h-10">
+            <Search
+              size={16}
+              strokeWidth={1.8}
+              className="shrink-0 text-[#91a9bc]"
+              aria-hidden="true"
+            />
             <span className="sr-only">Cari anggaran</span>
             <input
               type="search"
-              className="h-[39px] min-w-0 flex-1 border-0 bg-transparent text-xs text-[#fffffa] outline-none placeholder:text-[#657687]"
+              className="block h-full w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[11px] text-[#fffffa] outline-none placeholder:text-[#657687]"
               style={{ outline: "none" }}
               placeholder="Cari nama atau kategori..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              aria-label="Cari anggaran berdasarkan nama atau kategori"
             />
           </label>
 
-          <CustomSelect
-            id="budget-status-filter"
-            label="Status"
-            className="min-w-[175px] [&>label]:text-[11px] [&>label]:font-medium [&>label]:text-[#9bb2c4] max-[900px]:w-full"
-            value={statusFilter}
-            options={[
-              { value: "ALL", label: "Semua status" },
-              { value: "ACTIVE", label: "Aktif" },
-              { value: "PAUSED", label: "Dijeda" },
-              { value: "COMPLETED", label: "Selesai" },
-            ]}
-            onChange={(value) => {
-              if (isStatusFilter(value)) setStatusFilter(value);
-            }}
-          />
+          <div className="flex shrink-0 items-center gap-[10px] whitespace-nowrap text-[11px] text-[#9bb2c4] max-[650px]:justify-between">
+            <span>Status</span>
+            <CustomSelect
+              id="budget-status-filter"
+              label="Status"
+              className="min-w-[155px] gap-0 [&>label]:sr-only"
+              value={statusFilter}
+              options={[
+                { value: "ALL", label: "Semua status" },
+                { value: "ACTIVE", label: "Aktif" },
+                { value: "PAUSED", label: "Dijeda" },
+                { value: "COMPLETED", label: "Selesai" },
+              ]}
+              onChange={(value) => {
+                if (isStatusFilter(value)) setStatusFilter(value);
+              }}
+            />
+          </div>
         </div>
 
         {isLoading ? (
@@ -735,9 +845,13 @@ export function BudgetsPage() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-[15px] max-[1000px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-[15px] p-[22px] max-[1000px]:grid-cols-1 max-[650px]:p-[14px]">
             {filteredBudgets.map((budget) => {
               const item = performanceByBudgetId.get(budget.id);
+              const allocation = getAllocationForMonth(
+                budget,
+                currentMonthStart,
+              );
               const usage = item ? getUsage(item.usagePercentage) : null;
               const progressWidth = usage === null ? 0 : Math.min(100, usage);
               const performanceStyle = item
@@ -758,7 +872,7 @@ export function BudgetsPage() {
                         {budget.name}
                       </h3>
                       <p className="mt-1 mb-0 text-[11px] text-[#9bb2c4]">
-                        {budget.category?.name ?? "Semua kategori"} · {period}
+                        {getBudgetScopeLabel(budget)} · {period}
                       </p>
                     </div>
 
@@ -772,10 +886,12 @@ export function BudgetsPage() {
                   <div className="flex justify-between gap-3">
                     <div className="grid min-w-0 gap-1.5">
                       <span className="text-[10px] text-[#9bb2c4]">
-                        Batas anggaran
+                        Alokasi bulan ini
                       </span>
                       <strong className="text-xs font-semibold text-[#fffffa]">
-                        {formatCurrency(budget.amount)}
+                        {allocation
+                          ? formatCurrency(allocation.amount)
+                          : "Belum dialokasikan"}
                       </strong>
                     </div>
                     <div className="grid min-w-0 gap-1.5 text-right">

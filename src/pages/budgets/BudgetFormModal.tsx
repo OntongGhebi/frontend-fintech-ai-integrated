@@ -4,27 +4,45 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 
 import { ApiRequestError, apiClient } from "../../lib/api-client";
+import { hasActiveCategoryChildren } from "../../lib/category-utils";
 import { CustomSelect } from "../../components/ui/CustomSelect";
 
 gsap.registerPlugin(useGSAP);
 
 export type BudgetPeriod = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
+export type BudgetScopeType =
+  | "ALL_EXPENSES"
+  | "CATEGORY"
+  | "CATEGORY_GROUP"
+  | "CUSTOM";
 
 export interface BudgetFormCategory {
   id: string;
   name: string;
   type: string;
   isActive?: boolean;
+  deletedAt?: string | null;
+  parentId?: string | null;
+  children?: Array<{
+    isActive?: boolean;
+    deletedAt?: string | null;
+  }>;
 }
 
 export interface BudgetFormValues {
   id: string;
   name: string;
   amount: string;
+  allocationAmount: string | null;
+  allocationPeriodStart: string;
+  allocationEditable: boolean;
   period: BudgetPeriod;
   startDate: string;
   endDate: string | null;
   categoryId: string | null;
+  scopeType: BudgetScopeType;
+  scopeCategoryId: string | null;
+  categoryIds: string[];
   status?: "ACTIVE" | "PAUSED" | "COMPLETED";
   category?: {
     id?: string;
@@ -45,10 +63,14 @@ interface CategoryResponse {
 interface FormState {
   name: string;
   amount: string;
+  applyToFuture: boolean;
+  futureMonths: string;
   period: BudgetPeriod;
   startDate: string;
   endDate: string;
-  categoryId: string;
+  scopeType: BudgetScopeType;
+  scopeCategoryId: string;
+  categoryIds: string[];
 }
 
 const PERIOD_OPTIONS: Array<{ value: BudgetPeriod; label: string }> = [
@@ -59,8 +81,19 @@ const PERIOD_OPTIONS: Array<{ value: BudgetPeriod; label: string }> = [
   { value: "CUSTOM", label: "Periode khusus" },
 ];
 
+const SCOPE_OPTIONS: Array<{ value: BudgetScopeType; label: string }> = [
+  { value: "ALL_EXPENSES", label: "Semua pengeluaran" },
+  { value: "CATEGORY", label: "Satu kategori" },
+  { value: "CATEGORY_GROUP", label: "Kelompok kategori" },
+  { value: "CUSTOM", label: "Kategori pilihan" },
+];
+
 function isBudgetPeriod(value: string): value is BudgetPeriod {
   return PERIOD_OPTIONS.some((option) => option.value === value);
+}
+
+function isBudgetScopeType(value: string): value is BudgetScopeType {
+  return SCOPE_OPTIONS.some((option) => option.value === value);
 }
 
 function todayLocal(): string {
@@ -118,17 +151,29 @@ function getErrorMessage(error: unknown): string {
 }
 
 function getInitialForm(budget?: BudgetFormValues | null): FormState {
+  const scopeType =
+    budget?.scopeType ??
+    (budget?.categoryId ? "CATEGORY" : "ALL_EXPENSES");
+
   return {
     name: budget?.name ?? "",
     amount: budget?.amount != null ? String(budget.amount) : "",
+    applyToFuture: false,
+    futureMonths: "12",
     period: budget?.period ?? "MONTHLY",
     startDate: budget?.startDate ? budget.startDate.slice(0, 10) : todayLocal(),
     endDate: budget?.endDate ? budget.endDate.slice(0, 10) : "",
-    categoryId: budget?.categoryId ?? budget?.category?.id ?? "",
+    scopeType,
+    scopeCategoryId:
+      budget?.scopeCategoryId ??
+      budget?.categoryId ??
+      budget?.category?.id ??
+      "",
+    categoryIds: budget?.categoryIds ?? [],
   };
 }
 
-function validateForm(form: FormState): string | null {
+function validateForm(form: FormState, isEditing: boolean): string | null {
   if (!form.name.trim()) {
     return "Nama budget wajib diisi.";
   }
@@ -139,12 +184,14 @@ function validateForm(form: FormState): string | null {
 
   // Backend menerima nominal sebagai string desimal dengan maksimal
   // empat angka di belakang koma.
-  if (!/^\d+(\.\d{1,4})?$/.test(form.amount.trim())) {
-    return "Nominal harus berupa angka positif dengan maksimal 4 angka desimal.";
-  }
+  if (!isEditing || form.amount.trim()) {
+    if (!/^\d+(\.\d{1,4})?$/.test(form.amount.trim())) {
+      return "Nominal harus berupa angka positif dengan maksimal 4 angka desimal.";
+    }
 
-  if (Number(form.amount) <= 0 || !Number.isFinite(Number(form.amount))) {
-    return "Nominal budget harus lebih besar dari nol.";
+    if (Number(form.amount) <= 0 || !Number.isFinite(Number(form.amount))) {
+      return "Nominal budget harus lebih besar dari nol.";
+    }
   }
 
   if (!form.startDate) {
@@ -159,7 +206,66 @@ function validateForm(form: FormState): string | null {
     return "Periode budget tidak valid.";
   }
 
+  if (
+    (form.scopeType === "CATEGORY" ||
+      form.scopeType === "CATEGORY_GROUP") &&
+    !form.scopeCategoryId
+  ) {
+    return "Pilih kategori yang akan menjadi cakupan budget.";
+  }
+
+  if (form.scopeType === "CUSTOM" && form.categoryIds.length === 0) {
+    return "Pilih minimal satu kategori untuk cakupan budget.";
+  }
+
+  if (
+    isEditing &&
+    form.applyToFuture &&
+    (!/^\d+$/.test(form.futureMonths) ||
+      Number(form.futureMonths) < 1 ||
+      Number(form.futureMonths) > 24)
+  ) {
+    return "Jumlah bulan berikutnya harus antara 1 dan 24.";
+  }
+
   return null;
+}
+
+function hasScopeChanged(
+  form: FormState,
+  budget: BudgetFormValues | null | undefined,
+): boolean {
+  if (!budget) return true;
+
+  const initialScopeType =
+    budget.scopeType ??
+    (budget.categoryId ? "CATEGORY" : "ALL_EXPENSES");
+
+  if (form.scopeType !== initialScopeType) return true;
+
+  if (
+    form.scopeType === "CATEGORY" ||
+    form.scopeType === "CATEGORY_GROUP"
+  ) {
+    const initialScopeCategoryId =
+      budget.scopeCategoryId ?? budget.categoryId ?? budget.category?.id ?? "";
+
+    return form.scopeCategoryId !== initialScopeCategoryId;
+  }
+
+  if (form.scopeType === "CUSTOM") {
+    const initialCategoryIds = [...(budget.categoryIds ?? [])].sort();
+    const selectedCategoryIds = [...form.categoryIds].sort();
+
+    return (
+      initialCategoryIds.length !== selectedCategoryIds.length ||
+      initialCategoryIds.some(
+        (categoryId, index) => categoryId !== selectedCategoryIds[index],
+      )
+    );
+  }
+
+  return false;
 }
 
 export function BudgetFormModal({
@@ -176,6 +282,21 @@ export function BudgetFormModal({
   const [categoryError, setCategoryError] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const activeExpenseCategories = categories.filter(
+    (category) =>
+      category.type === "EXPENSE" &&
+      category.isActive !== false &&
+      !category.deletedAt &&
+      !hasActiveCategoryChildren(category),
+  );
+  const expenseCategoryGroups = categories.filter(
+    (category) =>
+      category.type === "EXPENSE" &&
+      category.isActive !== false &&
+      !category.deletedAt &&
+      !category.parentId &&
+      hasActiveCategoryChildren(category),
+  );
 
   useGSAP(
     () => {
@@ -264,7 +385,7 @@ export function BudgetFormModal({
     event.preventDefault();
     setFormError("");
 
-    const validationError = validateForm(form);
+    const validationError = validateForm(form, isEditing);
 
     if (validationError) {
       setFormError(validationError);
@@ -273,29 +394,57 @@ export function BudgetFormModal({
 
     setSaving(true);
 
+    const scopePayload =
+      form.scopeType === "ALL_EXPENSES"
+        ? { scopeType: form.scopeType }
+        : form.scopeType === "CATEGORY" ||
+            form.scopeType === "CATEGORY_GROUP"
+          ? {
+              scopeType: form.scopeType,
+              scopeCategoryId: form.scopeCategoryId,
+            }
+          : {
+              scopeType: form.scopeType,
+              categoryIds: form.categoryIds,
+            };
     const payload = {
       name: form.name.trim(),
-      amount: form.amount.trim(),
       period: form.period,
       startDate: form.startDate,
       endDate: form.endDate || null,
-      categoryId: form.categoryId || null,
     };
 
     try {
       if (isEditing && budget?.id) {
+        const allocationChanged =
+          form.amount.trim() !== (budget.allocationAmount ?? "");
         await apiClient.patch(
           `budgets/${encodeURIComponent(budget.id)}`,
-          payload,
+          {
+            ...payload,
+                  ...(hasScopeChanged(form, budget) ? scopePayload : {}),
+            ...(allocationChanged && form.amount.trim()
+              ? {
+                  amount: form.amount.trim(),
+                  periodStart: budget.allocationPeriodStart,
+                  ...(form.applyToFuture
+                    ? {
+                        applyToFuture: true,
+                        futureMonths: Number(form.futureMonths),
+                      }
+                    : {}),
+                }
+              : {}),
+          },
         );
       } else {
         const createPayload = {
           name: payload.name,
-          amount: payload.amount,
+          amount: form.amount.trim(),
           period: payload.period,
           startDate: payload.startDate,
           ...(payload.endDate ? { endDate: payload.endDate } : {}),
-          ...(payload.categoryId ? { categoryId: payload.categoryId } : {}),
+          ...scopePayload,
         };
 
         await apiClient.post("budgets", createPayload);
@@ -391,7 +540,11 @@ export function BudgetFormModal({
           </label>
 
           <label className="mb-4 grid min-w-0 gap-[7px] text-[11px] font-medium leading-[1.5] text-[#d3dee7]">
-            <span>Batas pengeluaran (IDR)</span>
+            <span>
+              {isEditing
+                ? "Alokasi bulan berjalan (IDR)"
+                : "Alokasi awal (IDR)"}
+            </span>
             <div className="flex min-h-[41px] min-w-0 items-center overflow-hidden rounded-[9px] border border-[#34404d] bg-[#0b1016] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)]">
               <span className="shrink-0 pl-3 text-[11px] font-semibold text-[#9bb2c4]">
                 Rp
@@ -407,14 +560,58 @@ export function BudgetFormModal({
                 value={form.amount}
                 onChange={(event) => updateField("amount", event.target.value)}
                 placeholder="1500000"
-                required
-                disabled={saving}
+                required={!isEditing}
+                disabled={
+                  saving || (isEditing && !budget?.allocationEditable)
+                }
               />
             </div>
             <small className="text-[10px] font-normal leading-[1.6] text-[#91a9bc]">
-              Masukkan nominal tanpa pemisah ribuan.
+              {isEditing && !budget?.allocationEditable
+                ? "Alokasi bulan berjalan berada di luar rentang tanggal budget."
+                : isEditing
+                ? "Perubahan nominal berlaku untuk bulan berjalan. Kosongkan jika hanya mengubah detail budget."
+                : "Alokasi awal dibuat pada bulan tanggal mulai. Masukkan nominal tanpa pemisah ribuan."}
             </small>
           </label>
+
+          {isEditing && budget?.allocationEditable && (
+            <div className="mb-4 grid gap-2 rounded-[9px] border border-[#293440] bg-[#0d1218] p-3">
+              <label className="flex items-center gap-2 text-[11px] text-[#d3dee7]">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[#baff29]"
+                  checked={form.applyToFuture}
+                  onChange={(event) =>
+                    updateField("applyToFuture", event.target.checked)
+                  }
+                  disabled={
+                    saving ||
+                    !form.amount.trim() ||
+                    form.amount.trim() === (budget.allocationAmount ?? "")
+                  }
+                />
+                Terapkan nominal baru ke bulan berikutnya
+              </label>
+              {form.applyToFuture && (
+                <label className="grid gap-[7px] text-[10px] text-[#9bb2c4]">
+                  Jumlah bulan (maksimal 24)
+                  <input
+                    type="number"
+                    min="1"
+                    max="24"
+                    step="1"
+                    className="min-h-9 rounded-[8px] border border-[#34404d] bg-[#0b1016] px-2 text-[11px] text-[#fffffa] outline-none focus:border-[#baff29]"
+                    value={form.futureMonths}
+                    onChange={(event) =>
+                      updateField("futureMonths", event.target.value)
+                    }
+                    disabled={saving}
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
           <div className="mb-4">
             <CustomSelect
@@ -469,23 +666,92 @@ export function BudgetFormModal({
 
           <div className="mb-4">
             <CustomSelect
-              id="budget-category"
-              label="Kategori pengeluaran"
-              value={form.categoryId}
-              options={[
-                { value: "", label: "Semua kategori" },
-                ...categories.map((category) => ({
-                  value: category.id,
-                  label: category.name,
-                })),
-              ]}
-              placeholder="Pilih kategori"
-              onChange={(event) =>
-                updateField("categoryId", event)
-              }
-              disabled={saving || loadingCategories}
-            />
+              id="budget-scope"
+              label="Cakupan pengeluaran"
+              value={form.scopeType}
+              options={SCOPE_OPTIONS}
+              onChange={(value) => {
+                if (!isBudgetScopeType(value)) return;
 
+                setForm((current) => ({
+                  ...current,
+                  scopeType: value,
+                  scopeCategoryId: "",
+                  categoryIds: [],
+                }));
+              }}
+              disabled={saving}
+            />
+          </div>
+
+          {(form.scopeType === "CATEGORY" ||
+            form.scopeType === "CATEGORY_GROUP") && (
+            <div className="mb-4">
+              <CustomSelect
+                id="budget-scope-category"
+                label={
+                  form.scopeType === "CATEGORY_GROUP"
+                    ? "Kelompok kategori pengeluaran"
+                    : "Kategori pengeluaran"
+                }
+                value={form.scopeCategoryId}
+                options={[
+                  { value: "", label: "Pilih kategori" },
+                  ...(form.scopeType === "CATEGORY_GROUP"
+                    ? expenseCategoryGroups
+                    : activeExpenseCategories
+                  ).map((category) => ({
+                    value: category.id,
+                    label: category.name,
+                  })),
+                ]}
+                onChange={(value) => updateField("scopeCategoryId", value)}
+                disabled={saving || loadingCategories}
+                required
+              />
+            </div>
+          )}
+
+          {form.scopeType === "CUSTOM" && (
+            <fieldset className="mb-4 min-w-0 rounded-[9px] border border-[#34404d] p-3">
+              <legend className="px-1 text-[11px] font-medium text-[#d3dee7]">
+                Pilih kategori pengeluaran
+              </legend>
+              <div className="grid max-h-40 gap-2 overflow-y-auto">
+                {activeExpenseCategories.map((category) => (
+                  <label
+                    key={category.id}
+                    className="flex items-center gap-2 text-[11px] text-[#d3dee7]"
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[#baff29]"
+                      checked={form.categoryIds.includes(category.id)}
+                      onChange={(event) => {
+                        setForm((current) => ({
+                          ...current,
+                          categoryIds: event.target.checked
+                            ? [...current.categoryIds, category.id]
+                            : current.categoryIds.filter(
+                                (id) => id !== category.id,
+                              ),
+                        }));
+                      }}
+                      disabled={saving}
+                    />
+                    <span>{category.name}</span>
+                  </label>
+                ))}
+                {!loadingCategories && activeExpenseCategories.length === 0 && (
+                  <p className="m-0 text-[10px] leading-[1.6] text-[#91a9bc]">
+                    Belum ada kategori pengeluaran aktif.
+                  </p>
+                )}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="mb-4">
             {loadingCategories && (
               <small className="mt-2 block text-[10px] text-[#91a9bc]">
                 Memuat kategori...
@@ -494,17 +760,17 @@ export function BudgetFormModal({
 
             {!loadingCategories && categoryError && (
               <p className="mt-2 mb-0 text-[10px] leading-[1.6] text-[#f3c66b]" role="status">
-                {categoryError} Anda masih dapat menyimpan budget tanpa
-                kategori.
+                {categoryError} Kamu tetap dapat menggunakan cakupan semua
+                pengeluaran.
               </p>
             )}
 
             {!loadingCategories &&
               !categoryError &&
-              categories.length === 0 && (
+              activeExpenseCategories.length === 0 && (
                 <small className="mt-2 block text-[10px] leading-[1.6] text-[#91a9bc]">
                   Belum ada kategori pengeluaran aktif. Budget tetap dapat
-                  dibuat tanpa kategori.
+                  dibuat dengan cakupan semua pengeluaran.
                 </small>
               )}
           </div>
