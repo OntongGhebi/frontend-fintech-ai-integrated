@@ -2,13 +2,15 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import {
   Archive,
   Check,
-  ChevronDown,
   CircleAlert,
   LoaderCircle,
   Pencil,
@@ -18,13 +20,16 @@ import {
   Tag,
   X,
 } from "lucide-react";
+import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
+import { CustomSelect } from "../components/ui/CustomSelect";
 import {
   CATEGORY_ICON_MAP,
   CategoryIconPicker,
 } from "../components/categories/CategoryIconPicker";
 
 import { ApiRequestError, apiClient } from "../lib/api-client";
-import "./CategoriesPage.css";
+
+gsap.registerPlugin(useGSAP);
 
 type CategoryType = "INCOME" | "EXPENSE";
 type CategoryFilter = "ALL" | CategoryType;
@@ -59,13 +64,18 @@ const EMPTY_FORM: CategoryForm = {
   name: "",
   type: "EXPENSE",
   icon: "",
-  color: "#24785B",
+  color: "#BAFF29",
 };
 
 const TYPE_OPTIONS: { value: CategoryType; label: string }[] = [
   { value: "EXPENSE", label: "Pengeluaran" },
   { value: "INCOME", label: "Pemasukan" },
 ];
+
+const formFieldClassName =
+  "grid min-w-0 gap-[7px] text-[11px] font-medium text-[#d3dee7]";
+const formInputClassName =
+  "h-[41px] w-full min-w-0 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[11px] text-[11px] font-normal text-[#fffffa] outline-none transition-[border-color,box-shadow] placeholder:text-[#657687] focus:border-[#baff29]/70 focus:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)] disabled:cursor-not-allowed disabled:opacity-50";
 
 function unwrapData<T>(response: T | ApiEnvelope<T>): T {
   if (typeof response === "object" && response !== null && "data" in response) {
@@ -121,6 +131,8 @@ function formatDate(value: string): string {
 }
 
 export function CategoriesPage() {
+  const pageRef = useRef<HTMLElement | null>(null);
+  const entrancePlayedRef = useRef(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
@@ -165,8 +177,71 @@ export function CategoriesPage() {
   }, [typeFilter]);
 
   useEffect(() => {
-    void loadCategories();
+    const timer = window.setTimeout(() => void loadCategories(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadCategories]);
+
+  useGSAP(
+    () => {
+      if (loading || entrancePlayedRef.current) return;
+      entrancePlayedRef.current = true;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      gsap.fromTo(
+        "[data-category-entrance]",
+        { autoAlpha: 0, y: 12 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.42,
+          stagger: 0.07,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pageRef, dependencies: [loading], revertOnUpdate: true },
+  );
+
+  useGSAP(
+    () => {
+      if (
+        (!formOpen && !categoryToArchive) ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        return;
+      }
+
+      const backdrop =
+        pageRef.current?.querySelector<HTMLElement>("[data-category-backdrop]");
+      const panel =
+        pageRef.current?.querySelector<HTMLElement>("[data-category-modal]");
+      if (!backdrop || !panel) return;
+
+      gsap.fromTo(
+        backdrop,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.16, ease: "power1.out" },
+      );
+      gsap.fromTo(
+        panel,
+        { autoAlpha: 0, y: 10, scale: 0.99 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.22,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    {
+      scope: pageRef,
+      dependencies: [formOpen, categoryToArchive],
+      revertOnUpdate: true,
+    },
+  );
 
   const filteredCategories = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("id-ID");
@@ -223,7 +298,7 @@ export function CategoriesPage() {
       name: category.name,
       type: category.type,
       icon: category.icon ?? "",
-      color: category.color ?? "#24785B",
+      color: category.color ?? "#BAFF29",
     });
     setFormError("");
     setNotice("");
@@ -268,7 +343,7 @@ export function CategoriesPage() {
     }
 
     if (color && !/^#[0-9A-Fa-f]{6}$/.test(color)) {
-      setFormError("Warna harus menggunakan format hex, contoh #24785B.");
+      setFormError("Warna harus menggunakan format hex, contoh #BAFF29.");
       return;
     }
 
@@ -284,7 +359,7 @@ export function CategoriesPage() {
         name,
         type: form.type,
         icon: icon || "Tag",
-        color: color || "#24785B",
+        color: color || "#BAFF29",
       };
 
       if (formMode === "create") {
@@ -334,68 +409,67 @@ export function CategoriesPage() {
   }
 
   return (
-    <section className="categories-page">
-      <div className="categories-page-heading">
-        <div>
-          <p className="categories-eyebrow">PENGELOLAAN KEUANGAN</p>
-          <h2>Kategori</h2>
-          <p>
-            Atur kategori untuk membantu mengelompokkan pemasukan dan
-            pengeluaran transaksi Anda.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="categories-button categories-button-primary"
-          onClick={openCreateForm}
-        >
-          <Plus size={17} />
-          <span>Tambah kategori</span>
-        </button>
-      </div>
-
-      <div className="categories-summary">
-        <article className="categories-summary-card">
-          <span className="categories-summary-icon categories-icon-neutral">
+    <section
+      ref={pageRef}
+      className="mx-auto grid w-full min-w-0 max-w-[1440px] content-start gap-6 pb-8 text-[#fffffa] max-[760px]:gap-[18px]"
+    >
+      <div
+        data-category-entrance
+        className="grid grid-cols-3 gap-[15px] max-[1000px]:grid-cols-2 max-[1000px]:[&>article:last-child]:col-span-full max-[640px]:grid-cols-1 max-[640px]:gap-[10px] max-[640px]:[&>article:last-child]:col-span-1"
+      >
+        <article className="flex min-w-0 items-center gap-3 rounded-[14px] border border-[#293440] bg-[#111820] p-[17px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)] max-[640px]:p-[14px]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#1a2734] text-[#baff29]">
             <Tag size={18} />
           </span>
-          <div>
-            <span>Total kategori aktif</span>
-            <strong>{activeCategories.length}</strong>
+          <div className="grid min-w-0 gap-1">
+            <span className="text-[11px] text-[#91a9bc]">
+              Total kategori aktif
+            </span>
+            <strong className="text-xl font-semibold tracking-tight text-[#fffffa]">
+              <AnimatedNumberValue value={activeCategories.length} />
+            </strong>
           </div>
         </article>
 
-        <article className="categories-summary-card">
-          <span className="categories-summary-icon categories-icon-income">
+        <article className="flex min-w-0 items-center gap-3 rounded-[14px] border border-[#293440] bg-[#111820] p-[17px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)] max-[640px]:p-[14px]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[rgb(73_217_153_/_10%)] text-[#49d999]">
             <Check size={18} />
           </span>
-          <div>
-            <span>Kategori pemasukan</span>
-            <strong>{incomeCount}</strong>
+          <div className="grid min-w-0 gap-1">
+            <span className="text-[11px] text-[#91a9bc]">
+              Kategori pemasukan
+            </span>
+            <strong className="text-xl font-semibold tracking-tight text-[#49d999]">
+              <AnimatedNumberValue value={incomeCount} />
+            </strong>
           </div>
         </article>
 
-        <article className="categories-summary-card">
-          <span className="categories-summary-icon categories-icon-expense">
+        <article className="flex min-w-0 items-center gap-3 rounded-[14px] border border-[#293440] bg-[#111820] p-[17px] shadow-[0_3px_14px_rgb(0_0_0_/_10%)] max-[640px]:p-[14px]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[rgb(255_111_125_/_10%)] text-[#ff7d89]">
             <Archive size={18} />
           </span>
-          <div>
-            <span>Kategori pengeluaran</span>
-            <strong>{expenseCount}</strong>
+          <div className="grid min-w-0 gap-1">
+            <span className="text-[11px] text-[#91a9bc]">
+              Kategori pengeluaran
+            </span>
+            <strong className="text-xl font-semibold tracking-tight text-[#ff7d89]">
+              <AnimatedNumberValue value={expenseCount} />
+            </strong>
           </div>
         </article>
       </div>
 
       {notice && (
         <div
-          className="categories-feedback categories-feedback-success"
+          className="flex items-center gap-3 rounded-[10px] border border-[#255a45] bg-[#10251d] px-4 py-3 text-xs leading-relaxed text-[#8ce8ba]"
           role="status"
         >
           <Check size={17} />
-          <span>{notice}</span>
+          <span className="min-w-0 flex-1">{notice}</span>
           <button
             type="button"
+            className="grid size-7 shrink-0 place-items-center rounded-md text-current transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#baff29]"
             aria-label="Tutup pesan"
             onClick={() => setNotice("")}
           >
@@ -406,14 +480,14 @@ export function CategoriesPage() {
 
       {pageError && (
         <div
-          className="categories-feedback categories-feedback-error"
+          className="flex items-center gap-3 rounded-[10px] border border-[#693c43] bg-[#28161b] px-4 py-3 text-xs leading-relaxed text-[#ff9da5]"
           role="alert"
         >
           <CircleAlert size={17} />
-          <span>{pageError}</span>
+          <span className="min-w-0 flex-1">{pageError}</span>
           <button
             type="button"
-            className="categories-feedback-retry"
+            className="shrink-0 rounded-md px-2 py-1 font-semibold text-current underline underline-offset-2 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:opacity-50"
             onClick={() => void loadCategories()}
             disabled={loading}
           >
@@ -422,78 +496,110 @@ export function CategoriesPage() {
         </div>
       )}
 
-      <div className="categories-toolbar">
-        <label className="categories-search">
-          <Search size={17} aria-hidden="true" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari kategori..."
-            aria-label="Cari kategori"
-          />
-        </label>
-
-        <label className="categories-filter">
-          <span>Jenis kategori</span>
-          <span className="categories-select-wrap">
-            <select
-              value={typeFilter}
-              onChange={(event) =>
-                setTypeFilter(event.target.value as CategoryFilter)
-              }
-              aria-label="Filter jenis kategori"
-            >
-              <option value="ALL">Semua jenis</option>
-              <option value="INCOME">Pemasukan</option>
-              <option value="EXPENSE">Pengeluaran</option>
-            </select>
-            <ChevronDown size={15} aria-hidden="true" />
-          </span>
-        </label>
-
-        <button
-          type="button"
-          className="categories-button categories-button-secondary categories-refresh"
-          onClick={() => void loadCategories()}
-          disabled={loading}
-        >
-          <RefreshCw
-            size={15}
-            className={loading ? "categories-spinning" : ""}
-          />
-          <span>Muat ulang</span>
-        </button>
-      </div>
-
-      <div className="categories-list-card">
-        <div className="categories-list-heading">
+      <div
+        data-category-entrance
+        className="min-w-0 overflow-hidden rounded-[14px] border border-[#293440] bg-[#111820] shadow-[0_4px_18px_rgb(0_0_0_/_12%)]"
+      >
+        <div className="flex items-center justify-between gap-5 border-b border-[#293440] px-[22px] py-[21px] max-[650px]:items-start max-[650px]:flex-col max-[650px]:gap-[13px] max-[650px]:px-[14px] max-[650px]:py-[17px]">
           <div>
-            <h3>Daftar kategori</h3>
-            <p>
+            <h3 className="m-0 mb-[5px] text-[15px] font-bold leading-[1.4] tracking-[-0.025em] text-[#fffffa]">
+              Daftar kategori
+            </h3>
+            <p className="m-0 text-[13px] leading-[1.7] text-[#9bb2c4]">
               {loading
                 ? "Mengambil data kategori..."
                 : `${filteredCategories.length} kategori ditampilkan`}
             </p>
           </div>
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-[9px] max-[650px]:w-full max-[650px]:[&>button]:flex-1 max-[380px]:gap-[7px]">
+            <button
+              type="button"
+              className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-[9px] border border-[#293440] bg-[#171e27] px-[10px] text-[11px] font-semibold text-[#b0c1d0] transition-[background,border-color,transform] hover:border-[#526579] hover:bg-[#1d2732] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:h-10 max-[650px]:min-h-10 max-[650px]:rounded-[10px] max-[380px]:gap-[5px] max-[380px]:px-[9px]"
+              onClick={() => void loadCategories()}
+              disabled={loading}
+              aria-label="Segarkan daftar kategori"
+            >
+              {loading ? (
+                "Memuat…"
+              ) : (
+                <>
+                  <RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Segarkan
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-[9px] border border-[#baff29] bg-[#baff29] px-[10px] text-[11px] font-semibold text-[#002a54] shadow-[0_2px_10px_rgb(186_255_41_/_14%)] transition-[background,border-color,transform] hover:border-[#d0ff68] hover:bg-[#d0ff68] active:translate-y-px focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 max-[650px]:h-10 max-[650px]:min-h-10 max-[650px]:rounded-[10px] max-[380px]:gap-[5px] max-[380px]:px-[9px]"
+              onClick={openCreateForm}
+            >
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              Tambah kategori
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[14px] border-b border-[#293440] px-[22px] py-4 max-[900px]:grid-cols-1 max-[900px]:justify-items-stretch max-[650px]:gap-3 max-[650px]:px-[14px] max-[650px]:py-[14px]">
+          <label className="flex h-9 w-full max-w-[420px] min-w-0 items-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[9px] text-[#91a9bc] transition-[border-color,background-color,box-shadow] focus-within:border-[#baff29] focus-within:bg-[#111820] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)] max-[900px]:max-w-none max-[650px]:h-10">
+            <Search
+              size={16}
+              strokeWidth={1.8}
+              className="shrink-0 text-[#91a9bc]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              className="block h-full w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[11px] text-[#fffffa] outline-none placeholder:text-[#657687]"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari kategori berdasarkan nama atau jenis"
+              aria-label="Cari kategori berdasarkan nama atau jenis"
+            />
+          </label>
+
+          <div className="flex shrink-0 items-center gap-[10px] whitespace-nowrap text-[11px] text-[#9bb2c4] max-[650px]:justify-between">
+            <span>Jenis</span>
+            <CustomSelect
+              id="categories-type-filter"
+              label="Jenis kategori"
+              value={typeFilter}
+              className="min-w-[155px] gap-0 [&>label]:sr-only"
+              options={[
+                { value: "ALL", label: "Semua jenis" },
+                ...TYPE_OPTIONS,
+              ]}
+              onChange={(value) => {
+                if (
+                  value === "ALL" ||
+                  value === "INCOME" ||
+                  value === "EXPENSE"
+                ) {
+                  setTypeFilter(value);
+                }
+              }}
+            />
+          </div>
         </div>
 
         {loading ? (
-          <div className="categories-state">
-            <LoaderCircle size={25} className="categories-spinning" />
+          <div className="grid min-h-48 place-content-center justify-items-center gap-3 p-8 text-center text-xs text-[#91a9bc]">
+            <LoaderCircle
+              size={25}
+              className="animate-spin text-[#baff29] motion-reduce:animate-none"
+            />
             <p>Memuat kategori...</p>
           </div>
         ) : filteredCategories.length === 0 ? (
-          <div className="categories-state">
-            <span className="categories-empty-icon">
+          <div className="grid min-h-64 place-content-center justify-items-center gap-3 p-8 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[#1a2734] text-[#baff29]">
               <Tag size={24} />
             </span>
-            <h3>
+            <h3 className="m-0 text-base font-semibold text-[#fffffa]">
               {search.trim()
                 ? "Kategori tidak ditemukan"
                 : "Belum ada kategori"}
             </h3>
-            <p>
+            <p className="max-w-[420px] text-xs leading-relaxed text-[#91a9bc]">
               {search.trim()
                 ? "Coba kata kunci lain atau ubah filter jenis kategori."
                 : "Tambahkan kategori agar transaksi lebih mudah dikelola."}
@@ -501,7 +607,7 @@ export function CategoriesPage() {
             {!search.trim() && (
               <button
                 type="button"
-                className="categories-button categories-button-primary"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[10px] border border-[#baff29] bg-[#baff29] px-4 text-xs font-semibold text-[#002a54] transition-colors hover:bg-[#caff55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29]"
                 onClick={openCreateForm}
               >
                 <Plus size={16} />
@@ -510,30 +616,30 @@ export function CategoriesPage() {
             )}
           </div>
         ) : (
-          <div className="categories-table-wrap">
-            <table className="categories-table">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
-                <tr>
-                  <th>Kategori</th>
-                  <th>Jenis</th>
-                  <th>Status</th>
-                  <th>Diperbarui</th>
-                  <th className="categories-actions-heading">Aksi</th>
+                <tr className="bg-[#171e27]">
+                  <th className="px-[18px] py-3 text-[10px] font-semibold tracking-wide text-[#91a9bc]">Kategori</th>
+                  <th className="px-[18px] py-3 text-[10px] font-semibold tracking-wide text-[#91a9bc]">Jenis</th>
+                  <th className="px-[18px] py-3 text-[10px] font-semibold tracking-wide text-[#91a9bc]">Status</th>
+                  <th className="px-[18px] py-3 text-[10px] font-semibold tracking-wide text-[#91a9bc]">Diperbarui</th>
+                  <th className="px-[18px] py-3 text-right text-[10px] font-semibold tracking-wide text-[#91a9bc]">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCategories.map((category) => (
-                  <tr key={category.id}>
-                    <td>
-                      <div className="categories-name-cell">
+                  <tr key={category.id} className="border-t border-[#242f3a] transition-colors hover:bg-[#141c25]">
+                    <td className="px-[18px] py-[15px] text-[11px] text-[#d3dee7]">
+                      <div className="flex min-w-[155px] items-center gap-[11px]">
                         <span
-                          className="categories-real-icon"
+                          className="grid size-[38px] shrink-0 place-items-center rounded-[11px] bg-[#1a2734]"
                           style={{
                             color:
                               category.color &&
                               /^#[0-9A-Fa-f]{6}$/.test(category.color)
                                 ? category.color
-                                : "#24785B",
+                                : "#BAFF29",
                           }}
                           aria-hidden="true"
                         >
@@ -547,9 +653,9 @@ export function CategoriesPage() {
                           })()}
                         </span>
 
-                        <div>
-                          <strong>{category.name}</strong>
-                          <span>
+                        <div className="grid min-w-0 gap-1">
+                          <strong className="truncate text-xs font-semibold text-[#fffffa]">{category.name}</strong>
+                          <span className="text-[10px] text-[#8297a9]">
                             {CATEGORY_ICON_MAP[category.icon ?? ""]
                               ? `Ikon: ${category.icon}`
                               : "Ikon kategori umum"}
@@ -557,32 +663,32 @@ export function CategoriesPage() {
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td className="px-[18px] py-[15px] text-[11px] text-[#d3dee7]">
                       <span
-                        className={`categories-type-badge ${
+                        className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-medium ${
                           category.type === "INCOME"
-                            ? "categories-type-income"
-                            : "categories-type-expense"
+                            ? "border-[#255a45] bg-[#10251d] text-[#8ce8ba]"
+                            : "border-[#693c43] bg-[#28161b] text-[#ff9da5]"
                         }`}
                       >
                         {getTypeLabel(category.type)}
                       </span>
                     </td>
-                    <td>
+                    <td className="px-[18px] py-[15px] text-[11px] text-[#d3dee7]">
                       {category.isSystem ? (
-                        <span className="categories-system-badge">Sistem</span>
+                        <span className="inline-flex rounded-full border border-[#34404d] bg-[#1a2734] px-2.5 py-1 text-[10px] font-medium text-[#c2d0dc]">Sistem</span>
                       ) : (
-                        <span className="categories-custom-badge">Kustom</span>
+                        <span className="inline-flex rounded-full border border-[#34404d] bg-[#111820] px-2.5 py-1 text-[10px] font-medium text-[#91a9bc]">Kustom</span>
                       )}
                     </td>
-                    <td className="categories-date">
+                    <td className="whitespace-nowrap px-[18px] py-[15px] text-[11px] text-[#91a9bc]">
                       {formatDate(category.updatedAt)}
                     </td>
-                    <td>
-                      <div className="categories-row-actions">
+                    <td className="px-[18px] py-[15px] text-right">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          className="categories-row-action"
+                          className="grid size-[34px] place-items-center rounded-[9px] border border-[#34404d] bg-[#111820] text-[#b7c8d6] transition-colors hover:border-[#6b8297] hover:bg-[#1a2734] hover:text-[#baff29] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-35"
                           title={
                             category.isSystem
                               ? "Kategori sistem tidak dapat diedit"
@@ -596,7 +702,7 @@ export function CategoriesPage() {
                         </button>
                         <button
                           type="button"
-                          className="categories-row-action categories-row-action-danger"
+                          className="grid size-[34px] place-items-center rounded-[9px] border border-[#34404d] bg-[#111820] text-[#ff9da5] transition-colors hover:border-[#8d4a53] hover:bg-[#28161b] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-35"
                           title={
                             category.isSystem
                               ? "Kategori sistem tidak dapat diarsipkan"
@@ -620,7 +726,8 @@ export function CategoriesPage() {
 
       {formOpen && (
         <div
-          className="categories-modal-backdrop"
+          data-category-backdrop
+          className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[#05080c]/75 p-5 backdrop-blur-[4px] max-[760px]:p-[14px]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -629,28 +736,29 @@ export function CategoriesPage() {
           }}
         >
           <section
-            className="categories-modal"
+            data-category-modal
+            className="max-h-[min(90vh,820px)] w-full max-w-[540px] overflow-y-auto rounded-[16px] border border-[#34404d] bg-[#111820] p-6 text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_55%)] max-[760px]:max-h-[92dvh] max-[760px]:rounded-[13px] max-[760px]:p-[17px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="categories-form-title"
           >
-            <div className="categories-modal-heading">
+            <div className="mb-[18px] flex items-start justify-between gap-4">
               <div>
-                <p className="categories-eyebrow">
+                <p className="mb-2 text-[10px] font-semibold tracking-[0.13em] text-[#91a9bc]">
                   {formMode === "create"
                     ? "KATEGORI BARU"
                     : "PERBARUI KATEGORI"}
                 </p>
-                <h3 id="categories-form-title">
+                <h3 id="categories-form-title" className="m-0 text-lg font-semibold tracking-tight text-[#fffffa]">
                   {formMode === "create" ? "Tambah kategori" : "Edit kategori"}
                 </h3>
-                <p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#91a9bc]">
                   Gunakan nama yang jelas agar transaksi mudah dikelompokkan.
                 </p>
               </div>
               <button
                 type="button"
-                className="categories-modal-close"
+                className="grid size-[34px] shrink-0 place-items-center rounded-[9px] border border-[#34404d] bg-[#0b1016] text-[#91a9bc] transition-colors hover:bg-[#1a2734] hover:text-[#fffffa] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:opacity-40"
                 aria-label="Tutup formulir"
                 onClick={closeForm}
                 disabled={saving}
@@ -659,10 +767,13 @@ export function CategoriesPage() {
               </button>
             </div>
 
-            <form onSubmit={(event) => void handleSubmit(event)}>
+            <form
+              className="grid gap-[15px]"
+              onSubmit={(event) => void handleSubmit(event)}
+            >
               {formError && (
                 <div
-                  className="categories-feedback categories-feedback-error"
+                  className="mb-3 flex items-center gap-2.5 rounded-[9px] border border-[#693c43] bg-[#28161b] px-3 py-2.5 text-[11px] leading-relaxed text-[#ff9da5]"
                   role="alert"
                 >
                   <CircleAlert size={17} />
@@ -670,11 +781,12 @@ export function CategoriesPage() {
                 </div>
               )}
 
-              <label className="categories-form-field">
+              <label className={formFieldClassName}>
                 <span>
-                  Nama kategori <b>*</b>
+                  Nama kategori <b className="text-[#baff29]">*</b>
                 </span>
                 <input
+                  className={formInputClassName}
                   autoFocus
                   value={form.name}
                   onChange={(event) => updateForm("name", event.target.value)}
@@ -682,37 +794,33 @@ export function CategoriesPage() {
                   required
                   placeholder="Contoh: Makan dan minum"
                 />
-                <small>{form.name.length}/100 karakter</small>
+                <small className="text-[10px] font-normal text-[#8297a9]">{form.name.length}/100 karakter</small>
               </label>
 
-              <label className="categories-form-field">
-                <span>
-                  Jenis kategori <b>*</b>
-                </span>
-                <select
+              <div className="grid min-w-0 gap-2">
+                <CustomSelect
+                  id="category-form-type"
+                  label="Jenis kategori"
                   value={form.type}
-                  onChange={(event) =>
-                    updateForm("type", event.target.value as CategoryType)
-                  }
+                  options={TYPE_OPTIONS}
+                  onChange={(value) => {
+                    if (value === "INCOME" || value === "EXPENSE") {
+                      updateForm("type", value);
+                    }
+                  }}
                   required
-                >
-                  {TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                />
                 {formMode === "edit" && (
-                  <small>
+                  <small className="text-[10px] leading-relaxed text-[#8297a9]">
                     Perubahan jenis kategori mengikuti aturan backend dan
                     validasi transaksi terkait.
                   </small>
                 )}
-              </label>
+              </div>
 
-              <div className="categories-form-field">
+              <div className={formFieldClassName}>
                 <span>
-                  Identitas ikon <small>(opsional)</small>
+                  Identitas ikon <small className="text-[10px] font-normal text-[#8297a9]">(opsional)</small>
                 </span>
 
                 <CategoryIconPicker
@@ -720,22 +828,23 @@ export function CategoriesPage() {
                   onChange={(iconName) => updateForm("icon", iconName)}
                 />
 
-                <small>
+                <small className="text-[10px] font-normal leading-relaxed text-[#8297a9]">
                   Pilih ikon yang paling sesuai dengan kategori. Ikon akan
                   ditampilkan pada daftar kategori dan disimpan sebagai nama
                   ikon.
                 </small>
               </div>
 
-              <label className="categories-form-field">
+              <label className={formFieldClassName}>
                 <span>Warna kategori</span>
-                <div className="categories-color-input">
+                <div className="flex min-w-0 gap-[9px]">
                   <input
                     type="color"
+                    className="h-[41px] w-[46px] shrink-0 cursor-pointer rounded-[9px] border border-[#34404d] bg-[#0b1016] p-1 disabled:cursor-not-allowed"
                     value={
                       /^#[0-9A-Fa-f]{6}$/.test(form.color)
                         ? form.color
-                        : "#24785B"
+                        : "#BAFF29"
                     }
                     onChange={(event) =>
                       updateForm("color", event.target.value.toUpperCase())
@@ -743,22 +852,23 @@ export function CategoriesPage() {
                     aria-label="Pilih warna kategori"
                   />
                   <input
+                    className={formInputClassName}
                     value={form.color}
                     onChange={(event) =>
                       updateForm("color", event.target.value)
                     }
                     maxLength={20}
-                    placeholder="#24785B"
+                    placeholder="#BAFF29"
                     aria-label="Kode warna hex"
                   />
                 </div>
-                <small>Format warna: #RRGGBB.</small>
+                <small className="text-[10px] font-normal text-[#8297a9]">Format warna: #RRGGBB.</small>
               </label>
 
-              <div className="categories-modal-actions">
+              <div className="mt-1 flex flex-wrap items-center justify-end gap-[9px] border-t border-[#293440] pt-[14px] max-[760px]:flex-col-reverse max-[760px]:items-stretch">
                 <button
                   type="button"
-                  className="categories-button categories-button-secondary"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-4 text-[11px] font-medium text-[#d3dee7] transition-colors hover:border-[#526579] hover:bg-[#171e27] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:opacity-50 max-[760px]:w-full"
                   onClick={closeForm}
                   disabled={saving}
                 >
@@ -766,11 +876,11 @@ export function CategoriesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="categories-button categories-button-primary"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#baff29] bg-[#baff29] px-4 text-[11px] font-semibold text-[#002a54] transition-colors hover:bg-[#caff55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-50 max-[760px]:w-full"
                   disabled={saving}
                 >
                   {saving ? (
-                    <LoaderCircle size={16} className="categories-spinning" />
+                    <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Check size={16} />
                   )}
@@ -789,35 +899,39 @@ export function CategoriesPage() {
       )}
 
       {categoryToArchive && (
-        <div className="categories-modal-backdrop">
+        <div
+          data-category-backdrop
+          className="fixed inset-0 z-[1300] grid place-items-center overflow-y-auto bg-[#05080c]/75 p-5 backdrop-blur-[4px] max-[760px]:p-[14px]"
+        >
           <section
-            className="categories-modal categories-confirm-modal"
+            data-category-modal
+            className="w-full max-w-[440px] rounded-[16px] border border-[#34404d] bg-[#111820] p-6 text-[#fffffa] shadow-[0_24px_70px_rgb(0_0_0_/_55%)] max-[760px]:p-[17px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="categories-archive-title"
           >
-            <span className="categories-confirm-icon">
+            <span className="grid size-11 place-items-center rounded-xl border border-[#704248] bg-[#28161b] text-[#ff9da5]">
               <Archive size={22} />
             </span>
-            <h3 id="categories-archive-title">Arsipkan kategori?</h3>
-            <p>
+            <h3 id="categories-archive-title" className="mt-3 mb-2 text-base font-semibold text-[#fffffa]">Arsipkan kategori?</h3>
+            <p className="m-0 text-[11px] leading-relaxed text-[#a6b6c3]">
               Kategori <strong>{categoryToArchive.name}</strong> akan
               dinonaktifkan dan tidak ditampilkan dalam daftar kategori aktif.
               Tindakan ini bukan penghapusan permanen.
             </p>
             {pageError && (
               <div
-                className="categories-feedback categories-feedback-error"
+                className="mt-3 flex items-center gap-2.5 rounded-[9px] border border-[#693c43] bg-[#28161b] px-3 py-2.5 text-[11px] leading-relaxed text-[#ff9da5]"
                 role="alert"
               >
                 <CircleAlert size={17} />
                 <span>{pageError}</span>
               </div>
             )}
-            <div className="categories-modal-actions">
+            <div className="mt-[19px] flex flex-wrap items-center justify-end gap-[9px] border-t border-[#293440] pt-[14px] max-[760px]:flex-col-reverse max-[760px]:items-stretch">
               <button
                 type="button"
-                className="categories-button categories-button-secondary"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-4 text-[11px] font-medium text-[#d3dee7] transition-colors hover:border-[#526579] hover:bg-[#171e27] focus-visible:outline-2 focus-visible:outline-[#baff29] disabled:opacity-50 max-[760px]:w-full"
                 onClick={() => setCategoryToArchive(null)}
                 disabled={archiving}
               >
@@ -825,12 +939,12 @@ export function CategoriesPage() {
               </button>
               <button
                 type="button"
-                className="categories-button categories-button-danger"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] border border-[#8d4a53] bg-[#6b3038] px-4 text-[11px] font-semibold text-[#fff1f2] transition-colors hover:bg-[#7c3841] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#baff29] disabled:cursor-not-allowed disabled:opacity-50 max-[760px]:w-full"
                 onClick={() => void handleArchive()}
                 disabled={archiving}
               >
                 {archiving && (
-                  <LoaderCircle size={16} className="categories-spinning" />
+                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" />
                 )}
                 <span>{archiving ? "Mengarsipkan..." : "Ya, arsipkan"}</span>
               </button>

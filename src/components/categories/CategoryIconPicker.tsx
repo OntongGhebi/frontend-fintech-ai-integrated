@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import {
   Activity,
   Baby,
@@ -36,7 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import "./CategoryIconPicker.css";
+gsap.registerPlugin(useGSAP);
 
 export const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   Activity,
@@ -123,6 +125,7 @@ export function CategoryIconPicker({
   value,
   onChange,
 }: CategoryIconPickerProps) {
+  const pickerRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
 
@@ -143,38 +146,72 @@ export function CategoryIconPicker({
     );
   }, [query]);
 
+  useGSAP(
+    () => {
+      if (!expanded || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      const catalog =
+        pickerRef.current?.querySelector<HTMLElement>("[data-icon-catalog]");
+
+      if (!catalog) return;
+
+      gsap.fromTo(
+        catalog,
+        { autoAlpha: 0, y: 7 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.18,
+          ease: "power2.out",
+          clearProps: "opacity,visibility,transform",
+        },
+      );
+    },
+    { scope: pickerRef, dependencies: [expanded], revertOnUpdate: true },
+  );
+
   return (
-    <div className="category-icon-picker">
-      <span className="category-icon-picker-label">Pilih ikon kategori</span>
+    <div ref={pickerRef} className="grid min-w-0 gap-2">
+      <span className="text-[11px] font-medium text-[#d3dee7]">
+        Pilih ikon kategori
+      </span>
 
       <button
         type="button"
-        className="category-icon-current"
+        className="flex min-h-[66px] w-full items-center gap-3 rounded-[11px] border border-[#34404d] bg-[#0b1016] px-3 py-[10px] text-left text-[#fffffa] transition-colors hover:border-[#526579] hover:bg-[#111820] focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2"
         onClick={() => setExpanded((current) => !current)}
         aria-expanded={expanded}
         aria-label="Buka katalog ikon kategori"
       >
-        <span className="category-icon-current-preview">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[rgb(186_255_41_/_10%)] text-[#baff29]">
           <SelectedIcon size={23} strokeWidth={1.8} />
         </span>
-        <span className="category-icon-current-text">
-          <strong>{value || "Tag"}</strong>
-          <small>
+        <span className="grid min-w-0 flex-1 gap-1">
+          <strong className="truncate text-xs font-semibold">
+            {value || "Tag"}
+          </strong>
+          <small className="text-[10px] text-[#91a9bc]">
             {ICONS.find((item) => item.name === value)?.label ??
               "Pilih ikon yang sesuai"}
           </small>
         </span>
-        <span className="category-icon-current-action">
+        <span className="shrink-0 text-[11px] font-semibold text-[#baff29] max-[420px]:text-[10px]">
           {expanded ? "Tutup" : "Ganti ikon"}
         </span>
       </button>
 
       {expanded && (
-        <div className="category-icon-catalog">
-          <label className="category-icon-search">
-            <span aria-hidden="true">⌕</span>
+        <div
+          data-icon-catalog
+          className="rounded-xl border border-[#293440] bg-[#0d1218] p-3"
+        >
+          <label className="flex min-h-10 items-center gap-2 rounded-[9px] border border-[#34404d] bg-[#0b1016] px-[10px] text-[#91a9bc] transition-[border-color,box-shadow] focus-within:border-[#baff29] focus-within:shadow-[0_0_0_3px_rgb(186_255_41_/_9%)]">
+            <SearchIcon />
             <input
               type="search"
+              className="w-full min-w-0 border-0 bg-transparent text-xs text-[#fffffa] outline-none placeholder:text-[#657687]"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Cari ikon, misalnya makanan..."
@@ -182,7 +219,7 @@ export function CategoryIconPicker({
             />
           </label>
 
-          <div className="category-icon-grid">
+          <div className="mt-3 grid max-h-[270px] grid-cols-4 gap-2 overflow-y-auto max-[420px]:grid-cols-3">
             {visibleIcons.map(({ name, label, Icon }) => {
               const selected = value === name;
 
@@ -190,8 +227,10 @@ export function CategoryIconPicker({
                 <button
                   key={name}
                   type="button"
-                  className={`category-icon-option ${
-                    selected ? "is-selected" : ""
+                  className={`grid min-h-[78px] min-w-0 content-center justify-items-center gap-2 rounded-[10px] border px-1 py-[9px] transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-[#baff29] focus-visible:outline-offset-2 ${
+                    selected
+                      ? "border-[#baff29] bg-[rgb(186_255_41_/_10%)] text-[#baff29] shadow-[inset_0_0_0_1px_#baff29]"
+                      : "border-[#293440] bg-[#11161d] text-[#b0c1d0] hover:border-[#526579] hover:bg-[#171e27] hover:text-[#fffffa]"
                   }`}
                   onClick={() => {
                     onChange(name);
@@ -202,19 +241,37 @@ export function CategoryIconPicker({
                   title={label}
                 >
                   <Icon size={22} strokeWidth={1.8} />
-                  <span>{label}</span>
+                  <span className="max-w-full truncate text-[10px]">
+                    {label}
+                  </span>
                 </button>
               );
             })}
           </div>
 
           {visibleIcons.length === 0 && (
-            <p className="category-icon-empty">
+            <p className="mt-[14px] mb-1 text-center text-xs text-[#91a9bc]">
               Ikon tidak ditemukan. Coba kata kunci lain.
             </p>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      className="size-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-4-4" />
+    </svg>
   );
 }
