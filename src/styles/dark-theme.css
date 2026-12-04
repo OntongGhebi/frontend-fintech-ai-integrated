@@ -133,61 +133,10 @@
     brightness(105%);
 }
 
-/* Recurring transactions page: near-black canvas and charcoal surfaces */
-#root .recurring-page {
-  --recurring-navy: #080a0e;
-  --recurring-navy-deep: #05070a;
-  --recurring-navy-card: #11161d;
-  --recurring-navy-raised: #171e27;
-  --recurring-navy-border: #293440;
-  --recurring-ghost: #f5f7f3;
-  --recurring-pear: #baff29;
-  --recurring-muted: #9ba7b3;
-  color: var(--recurring-ghost) !important;
-  background: var(--recurring-navy) !important;
-}
-
-#root .recurring-page .recurring-metric,
-#root .recurring-page .recurring-panel,
-#root .recurring-page .recurring-modal {
-  border-color: var(--recurring-navy-border) !important;
-  background: var(--recurring-navy-card) !important;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 17%) !important;
-}
-
-#root .recurring-page .recurring-search,
-#root .recurring-page .recurring-filters select,
-#root .recurring-page .recurring-form select,
-#root .recurring-page .recurring-form input {
-  border-color: #303b47 !important;
-  background: #171e27 !important;
-  color: var(--recurring-ghost) !important;
-  color-scheme: dark;
-}
-
-#root .recurring-page .recurring-table th {
-  border-color: var(--recurring-navy-border) !important;
-  background: #171e27 !important;
-}
-
-#root .recurring-page .recurring-table td,
-#root .recurring-page .recurring-table tbody tr {
-  border-color: var(--recurring-navy-border) !important;
-}
-
-#root .recurring-page .recurring-table tbody tr:hover {
-  background: #1a222d !important;
-}
-
-#root .recurring-page .recurring-modal-header {
-  border-color: var(--recurring-navy-border) !important;
-}
-
 /* Date and date-time pickers across transaction, transfer and filter forms */
 #root .transaction-form-page input[type="datetime-local"],
 #root .transfer-page input[type="datetime-local"],
-#root .transactions-page input[type="date"],
-#root .recurring-page input[type="date"] {
+#root .transactions-page input[type="date"] {
   min-height: 44px;
   padding: 0 13px;
   border: 1px solid #34404d;
@@ -212,16 +161,14 @@
 
 #root .transaction-form-page input[type="datetime-local"]:hover,
 #root .transfer-page input[type="datetime-local"]:hover,
-#root .transactions-page input[type="date"]:hover,
-#root .recurring-page input[type="date"]:hover {
+#root .transactions-page input[type="date"]:hover {
   border-color: #657383;
   background: #1a222d;
 }
 
 #root .transaction-form-page input[type="datetime-local"]:focus,
 #root .transfer-page input[type="datetime-local"]:focus,
-#root .transactions-page input[type="date"]:focus,
-#root .recurring-page input[type="date"]:focus {
+#root .transactions-page input[type="date"]:focus {
   border-color: var(--finflex-pear);
   box-shadow:
     0 0 0 3px rgb(186 255 41 / 13%),
@@ -234,8 +181,7 @@
 #root
   .transfer-page
   input[type="datetime-local"]::-webkit-calendar-picker-indicator,
-#root .transactions-page input[type="date"]::-webkit-calendar-picker-indicator,
-#root .recurring-page input[type="date"]::-webkit-calendar-picker-indicator {
+#root .transactions-page input[type="date"]::-webkit-calendar-picker-indicator {
   width: 17px;
   height: 17px;
   margin-left: 7px;
@@ -249,8 +195,7 @@
   .transaction-form-page
   input[type="datetime-local"]::-webkit-datetime-edit,
 #root .transfer-page input[type="datetime-local"]::-webkit-datetime-edit,
-#root .transactions-page input[type="date"]::-webkit-datetime-edit,
-#root .recurring-page input[type="date"]::-webkit-datetime-edit {
+#root .transactions-page input[type="date"]::-webkit-datetime-edit {
   padding-block: 2px;
 }
 
@@ -265,8 +210,7 @@
 
 #root .transaction-form-page input[type="datetime-local"]:disabled,
 #root .transfer-page input[type="datetime-local"]:disabled,
-#root .transactions-page input[type="date"]:disabled,
-#root .recurring-page input[type="date"]:disabled {
+#root .transactions-page input[type="date"]:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -278,8 +222,7 @@
 
   #root .transaction-form-page input[type="datetime-local"],
   #root .transfer-page input[type="datetime-local"],
-  #root .transactions-page input[type="date"],
-  #root .recurring-page input[type="date"] {
+  #root .transactions-page input[type="date"] {
     min-height: 46px;
     font-size: 12px;
   }
@@ -291,8 +234,7 @@
   #root .dashboard-page .dashboard-inline-period button,
   #root .transaction-form-page input[type="datetime-local"],
   #root .transfer-page input[type="datetime-local"],
-  #root .transactions-page input[type="date"],
-  #root .recurring-page input[type="date"] {
+  #root .transactions-page input[type="date"] {
     transition: none;
   }
 }
