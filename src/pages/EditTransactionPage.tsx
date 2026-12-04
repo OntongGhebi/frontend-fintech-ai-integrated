@@ -8,6 +8,7 @@ import { CustomSelect } from "../components/ui/CustomSelect";
 import { DateTimePicker } from "../components/ui/DateTimePicker";
 import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ApiRequestError, apiClient } from "../lib/api-client";
+import { hasActiveCategoryChildren } from "../lib/category-utils";
 
 gsap.registerPlugin(useGSAP);
 
@@ -40,6 +41,10 @@ interface Category {
   type: "INCOME" | "EXPENSE" | "OTHER";
   isActive: boolean;
   deletedAt?: string | null;
+  children?: Array<{
+    isActive?: boolean;
+    deletedAt?: string | null;
+  }>;
 }
 
 interface CategoryListResponse {
@@ -248,7 +253,10 @@ export function EditTransactionPage() {
     }
 
     return categories.filter((category) => {
-      const isAvailable = category.isActive && !category.deletedAt;
+      const isAvailable =
+        category.isActive &&
+        !category.deletedAt &&
+        !hasActiveCategoryChildren(category);
 
       return isAvailable && category.type === transaction.type;
     });

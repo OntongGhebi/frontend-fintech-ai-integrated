@@ -9,6 +9,7 @@ import { CustomSelect } from "../components/ui/CustomSelect";
 import { DateTimePicker } from "../components/ui/DateTimePicker";
 import { AnimatedNumberValue } from "../components/ui/AnimatedNumberValue";
 import { ApiRequestError, apiClient } from "../lib/api-client";
+import { hasActiveCategoryChildren } from "../lib/category-utils";
 
 gsap.registerPlugin(useGSAP);
 
@@ -28,6 +29,10 @@ interface Category {
   type: string;
   isActive: boolean;
   deletedAt?: string | null;
+  children?: Array<{
+    isActive?: boolean;
+    deletedAt?: string | null;
+  }>;
 }
 
 interface CategoryListResponse {
@@ -217,6 +222,7 @@ export function TransactionFormPage() {
         (category) =>
           category.isActive &&
           !category.deletedAt &&
+          !hasActiveCategoryChildren(category) &&
           category.type === form.type,
       ),
     [categories, form.type],
